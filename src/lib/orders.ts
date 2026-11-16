@@ -687,6 +687,48 @@ export async function cancelOrder(o: Order, reason: string, atGiven?: string) {
   await setStatus(o, 'cancelled', { notes: [o.notes, `Annulée : ${reason}`].filter(Boolean).join('\n') }, at);
 }
 
+/** Statut que la commande avait avant son annulation (d'après ses dates). */
+export function statusBeforeCancel(o: Order): OrderStatus {
+  if (o.returnedAt) return o.lines.some((l) => (l.qtyReturned ?? 0) > 0) ? (o.lines.every((l) => (l.qtyKept ?? 0) === 0) ? 'refused' : 'partial') : 'delivered';
+  if (o.dispatchedAt) return 'out';
+  const sd = o.statusDates || {};
+  return (['ready', 'confirmed'] as OrderStatus[]).find((k) => sd[k]) ?? 'new';
+}
+export const canRestoreCancelled = (o: Order) => o.status === 'cancelled' && !isWalkIn(o);
+
+/** Annulation faite par erreur (ex. « doublon » qui n'en était pas un) : la commande reprend son état d'avant
+ *  (en livraison, livrée…), sa vente compte de nouveau à sa date d'origine, et le stock est remis comme avant l'annulation.
+ *  Refusé si la semaine de la vente ou de l'annulation est déjà versée au patron. */
+export async function restoreCancelled(o: Order, reason: string) {
+  if (o.status !== 'cancelled') throw new Error('Cette commande n’est pas annulée.');
+  if (!reason.trim()) throw new Error('Indiquez la raison.');
+  const cancelledAt = o.statusDates?.cancelled;
+  if (cancelledAt) assertOpenAt(cancelledAt, 'Rétablir la commande (date de l’annulation)');
+  if (o.dispatchedAt) assertOpenAt(o.dispatchedAt, 'Rétablir la commande (date de la vente)');
+  const back = statusBeforeCancel(o);
+  const at = bizNow();
+  // Stock : remettre exactement l'état d'avant l'annulation (sorti chez le livreur, ou gardé par le client).
+  const net = new Map<string, number>();
+  for (const m of all<StockMove>('stockMoves')) if (m.refType === 'order' && m.refId === o.id) net.set(m.variantId, (net.get(m.variantId) ?? 0) + m.qty);
+  const target = new Map<string, number>();
+  for (const l of o.lines) {
+    const q = back === 'out' ? l.qty : ['delivered', 'partial'].includes(back) ? (l.qtyKept ?? l.qty) : 0;
+    if (q) target.set(l.variantId, (target.get(l.variantId) ?? 0) - q);
+  }
+  const fix = [...new Set([...net.keys(), ...target.keys()])].map((v) => ({ v, d: (target.get(v) ?? 0) - (net.get(v) ?? 0) })).filter((x) => x.d);
+  if (fix.length) await addMoves(fix.map((x) => ({ variantId: x.v, qty: x.d, type: (x.d < 0 ? 'dispatch' : 'delivery_return') as StockMove['type'], refType: 'order', refId: o.id, reason: `${o.number} — annulation retirée (commande rétablie)`, at })));
+  const sd = { ...(o.statusDates || {}) };
+  delete (sd as Record<string, string>).cancelled;
+  const notes = (o.notes || '').split('\n').filter((l) => !l.startsWith('Annulée :')).join('\n').trim();
+  const u = currentUser();
+  await save('orders', {
+    id: o.id, status: back, statusDates: sd, notes: notes || (null as unknown as undefined),
+    events: [...(o.events || []), { at, text: `Annulation retirée : commande rétablie « ${ORDER_STATUS[back].label} » — ${reason.trim()}`, user: u?.fullName }],
+  });
+  await audit('Commande rétablie', `${o.number} : annulation retirée, statut « ${ORDER_STATUS[back].label} » — ${reason.trim()}`, 'orders', o.id, 'high');
+  return back;
+}
+
 /** Correction d'un paiement (erreur de saisie) par l'admin : tout est gardé dans l'historique. */
 /** Contrôle de la date réelle d'un paiement : pas dans le futur, pas avant la commande, pas dans une semaine déjà versée ;
  *  pour une livraison, modifiable tant que le compte avec le livreur n'est pas fait (le livreur peut livrer et encaisser plus tard) ;

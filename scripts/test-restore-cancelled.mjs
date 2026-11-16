@@ -1,0 +1,33 @@
+import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs';
+const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+const p = await (await b.newContext({ viewport: { width: 1300, height: 1000 } })).newPage();
+p.on('pageerror', e => console.log('ERR', e.message));
+await p.goto('http://localhost:5173/');
+await p.getByLabel("Nom d'utilisateur").fill('super-adm');
+await p.locator('input[type=password]').fill('anosy'); await p.keyboard.press('Enter');
+await p.getByRole('button', { name: 'Plus tard' }).click(); await p.waitForTimeout(800);
+await p.evaluate(async () => {
+  const db = await new Promise(r => { const q = indexedDB.open('tsena'); q.onsuccess = () => r(q.result); });
+  const pt = (t, rec) => new Promise(r => { const tx = db.transaction(t, 'readwrite'); tx.objectStore(t).put(rec); tx.oncomplete = r; });
+  const now = new Date().toISOString();
+  await pt('products', { id: 'p1', name: 'Montre', active: true, createdAt: now, updatedAt: now });
+  await pt('variants', { id: 'v1', productId: 'p1', sku: 'MH37', active: true, createdAt: now, updatedAt: now });
+  await pt('variants', { id: 'v2', productId: 'p1', sku: 'BT1', active: true, createdAt: now, updatedAt: now });
+  await pt('couriers', { id: 'c1', name: 'Johnson', active: true, createdAt: now, updatedAt: now });
+  await pt('stockMoves', { id: 's0', variantId: 'v1', qty: 5, type: 'in', at: now, createdAt: now, updatedAt: now });
+  await pt('stockMoves', { id: 's1', variantId: 'v1', qty: -1, type: 'dispatch', refType: 'order', refId: 'o1', at: now, createdAt: now, updatedAt: now });
+  await pt('stockMoves', { id: 's2', variantId: 'v1', qty: 1, type: 'delivery_return', refType: 'order', refId: 'o1', at: now, createdAt: now, updatedAt: now });
+  await pt('orders', { id: 'o1', number: 'C-N0136', kind: 'order', channel: 'facebook', phone: '0341008826', name: 'Matthews', zoneId: 'zone-centre', deliveryFee: 3000, discount: 0, payments: [], status: 'cancelled', courierId: 'c1', dispatchedAt: now, statusDates: { out: now, cancelled: now }, notes: 'Annulée : Doublon',
+    lines: [{ id: 'l1', variantId: 'v1', qty: 1, unitPrice: 48000 }, { id: 'l2', variantId: 'v2', qty: 1, unitPrice: 0 }], createdAt: now, updatedAt: now });
+});
+await p.reload(); await p.waitForTimeout(1500);
+const total = async () => { await p.goto('http://localhost:5173/#/caisse-du-jour'); await p.waitForTimeout(1200); return (await p.locator('.stat').first().innerText()).replace(/\s/g, ''); };
+console.log('before', await total());
+await p.goto('http://localhost:5173/#/commandes/o1'); await p.waitForTimeout(1000);
+await p.getByRole('button', { name: /Rétablir la commande/ }).click(); await p.waitForTimeout(300);
+await p.locator('.modal').getByRole('button', { name: 'Rétablir la commande' }).click(); await p.waitForTimeout(1000);
+console.log('status', await p.locator('.badge').first().innerText());
+const st = await p.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('tsena'); q.onsuccess = () => r(q.result); }); return new Promise(r => { const x = db.transaction('stockMoves').objectStore('stockMoves').getAll(); x.onsuccess = () => r(x.result.filter(m => m.variantId === 'v1').reduce((a, m) => a + m.qty, 0)); }); });
+console.log('stock v1 (5 - 1 out expected 4):', st);
+console.log('after', await total());
+await b.close();

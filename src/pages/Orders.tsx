@@ -8,7 +8,7 @@ import { all, bizNow, get, newId, save, useTable } from '../lib/db';
 import { fmtAr, fmtNum, nextNumber, parseNum, productVariants, useCatalog, variantLabel, type Product, type Variant , photoOf, matchQuery, matchExact, searchItems, productText, parseAr, stockOf, type Category } from '../lib/catalog';
 import {
   paymentDateError, shopPaid, courierProvisional, mergeDeliveryExchange, repairExchangeFees, orderDay, defaultOrderDate, setOrderDate, canUndoReturn, undoReturn, orderedTotal, choiceGiven, choiceKept, saveChoice, defaultReturnDay, returnAt, addPayment, availableOf, backToPrepare, cancelOrder, cancelDeliveryToShop, MAX_REPORTS, reportCount, canPostpone, postponeOrder, cancelAfterReports, CHANNELS, completeAtShop, confirmOrder, dispatchOrder, exchangeBalance, findCustomer, fmtPhone,
-  canReassign, customerIdFor, choiceQty, hasPendingChoice, needsSettlement, reassignCourier, isOutsideHours, isPickupZone, isWalkIn, orderLabel, handOverAtShop, itemsTotal, keptTotal, linePrice, markReady, normPhone, ORDER_STATUS, orderTotal, paidTotal, PAY_METHODS, recordReturn, remaining,
+  canReassign, canRestoreCancelled, restoreCancelled, statusBeforeCancel, customerIdFor, choiceQty, hasPendingChoice, needsSettlement, reassignCourier, isOutsideHours, isPickupZone, isWalkIn, orderLabel, handOverAtShop, itemsTotal, keptTotal, linePrice, markReady, normPhone, ORDER_STATUS, orderTotal, paidTotal, PAY_METHODS, recordReturn, remaining,
   priceOrder, removeLine, reservedIndex, totalQty, useWholesale, editPayment, courierSplit, withLineWholesale, discountAr, stockShortages,
   type Courier, type Customer, type Order, type OrderLine, type OrderStatus, type PayMethod, type Payment, type Zone, orderText, customerText, findCustomerBy,
 } from '../lib/orders';
@@ -695,6 +695,7 @@ function OrderDetail({ id }: { id: string }) {
           {canPostpone(o) && (can('orders.create') || can('deliveries.manage')) && <Button variant="ghost" icon="clock" onClick={() => setModal('postpone')}>{reportCount(o) >= MAX_REPORTS ? `Reportée ${MAX_REPORTS} fois : annuler ?` : `À reporter (${reportCount(o)}/${MAX_REPORTS})`}</Button>}
           {!closed && o.status !== 'cancelled' && can('orders.create') && <Button variant="danger" icon="trash" onClick={() => setModal('cancel')}>Annuler / supprimer</Button>}
           {closed && isWalkIn(o) && can('records.correct') && <Button variant="ghost" icon="edit" onClick={() => setModal('correct')}>Modifier / corriger la vente</Button>}
+          {canRestoreCancelled(o) && can('records.correct') && <Button variant="ghost" icon="refresh" onClick={() => setModal('restore')}>Rétablir la commande (annulée par erreur)</Button>}
           {!isWalkIn(o) && ((o.returnedAt && ['delivered', 'partial', 'refused'].includes(o.status)) || (o.status === 'cancelled' && o.dispatchedAt)) && can('records.correct') && <Button variant="ghost" icon="clock" onClick={() => setModal('redate')}>{o.status === 'cancelled' ? 'Corriger la date de l’annulation' : 'Corriger la date du retour'}</Button>}
           {closed && can('records.correct') && <Button variant="danger" icon="trash" onClick={() => setModal('void')}>Annuler / supprimer la vente</Button>}
           {closed && !can('records.correct') && <span className="small muted">Erreur sur cette vente ? Le gérant ou le super-admin peut la corriger ou l’annuler.</span>}
@@ -789,6 +790,7 @@ function OrderDetail({ id }: { id: string }) {
       {modal === 'dlvexchange' && <DeliveryExchange order={o} onClose={() => setModal('')} />}
       {modal === 'settle' && courier && <SettleModal courier={courier} orders={[o]} onClose={() => setModal('')} />}
       {modal === 'redate' && <RedateModal order={o} onClose={() => setModal('')} />}
+      {modal === 'restore' && <RestoreModal order={o} onClose={() => setModal('')} />}
       {modal === 'pay' && <PayModal order={o} onClose={() => setModal('')} />}
       {modal === 'exchange' && <ExchangeStart order={o} onClose={() => setModal('')} />}
       {modal === 'shop' && <ShopExchangeModal order={o} onClose={() => setModal('')} />}
@@ -1011,6 +1013,27 @@ function OrderDateModal({ order: o, onClose }: { order: Order; onClose: () => vo
 }
 
 /** Retour du livreur confirmé par erreur : la commande revient « En livraison » pour refaire le retour avec le livreur. */
+function RestoreModal({ order: o, onClose }: { order: Order; onClose: () => void }) {
+  const [reason, setReason] = useState('Annulée par erreur (pas un doublon)');
+  const back = statusBeforeCancel(o);
+  const saleDay = o.dispatchedAt ? new Date(o.dispatchedAt).toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }) : null;
+  const total = orderTotal(o), paid = paidTotal(o);
+  return (
+    <Confirm title={`Rétablir ${o.number}`} confirmLabel="Rétablir la commande" onClose={onClose}
+      onConfirm={async () => { const st = await restoreCancelled(o, reason); toast(`${o.number} rétablie : « ${ORDER_STATUS[st].label} »`, 'ok', { ms: 8000 }); }}
+      message={<div className="stack-s">
+        <p>L’annulation est retirée : la commande redevient <strong>« {ORDER_STATUS[back].label} »</strong>, comme avant l’annulation.</p>
+        <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+          {saleDay && <li>La vente compte de nouveau le <strong>{saleDay}</strong> (Caisse du jour, récapitulatifs, versements).</li>}
+          <li>Le stock est remis comme avant l’annulation ({back === 'out' ? `articles chez le livreur` : ['delivered', 'partial'].includes(back) ? 'articles vendus' : 'articles en boutique'}).</li>
+          {back === 'out' && <li>Elle revient dans « En livraison » / Retour livreur : faites ensuite le retour normalement.</li>}
+          <li>Les paiements ne changent pas{paid > total ? <> — <strong>attention : payé {fmtAr(paid)} pour un total de {fmtAr(total)}</strong>, un paiement est peut-être en double (à corriger avec ✏️ dans Paiements)</> : null}.</li>
+        </ul>
+        <TextField label="Raison" required value={reason} onChange={setReason} />
+      </div>} />
+  );
+}
+
 function UndoReturnModal({ order: o, onClose }: { order: Order; onClose: () => void }) {
   const [reason, setReason] = useState('Erreur au retour (choix / montant)');
   const courier = get<Courier>('couriers', o.courierId || '')?.name ?? 'le livreur';

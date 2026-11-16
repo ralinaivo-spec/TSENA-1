@@ -2,6 +2,9 @@
 // La plus récente en premier. `date` : AAAA-MM-JJ.
 export interface Release { date: string; items: string[] }
 export const CHANGELOG: Release[] = [
+  { date: '2026-11-16', items: [
+    'Commande annulée par erreur : bouton « Rétablir la commande » (gérant / super-admin) — la commande reprend son état d’avant (en livraison, livrée…), sa vente compte de nouveau à sa date d’origine, le stock est remis comme avant l’annulation ; raison obligatoire, gardée dans l’historique et le journal. Refusé si la semaine est déjà versée au patron. Alerte si le montant payé dépasse le total (paiement en double).',
+  ] },
   { date: '2026-11-04', items: [
     'Tickets : marges réglables dans la fiche de chaque imprimante (haut, bas, gauche, droite). Par défaut 2 cm en haut et en bas ; 1,5 cm à gauche et à droite en papier 80 mm (3 mm / 1,5 mm en 58 mm pour garder une ligne lisible). La largeur de texte restante est affichée ; les marges sont réduites automatiquement si la ligne devient trop étroite. Aperçu et fenêtre d’impression suivent les mêmes marges.',
   ] },
