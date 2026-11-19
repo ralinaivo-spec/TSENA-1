@@ -29,8 +29,10 @@ function guessDeviceName() {
   return 'Appareil';
 }
 
+const stage = (s: string) => { (window as any).__tsenaStage = s; };
 async function boot() {
   try {
+    stage('ouverture des données de l’appareil');
     await openDb();
     await setMeta('dashPeriod', null); // le tableau de bord rouvre toujours sur « Aujourd'hui »
     // Nouvelle version avec de nouvelles tables (ex. clients à suivre) : une ancienne version a pu recevoir
@@ -42,16 +44,19 @@ async function boot() {
       await setMeta('deviceId', newId());
       await setMeta('deviceName', guessDeviceName());
     }
+    stage('préparation des comptes');
     await seedAccounts();
     await seedZones();
     await seedFinance();
     await repairAfterReset().catch(() => {});
+    stage('démarrage de la synchronisation');
     startSync();
     // Outils de test automatisé (uniquement en local sur l'ordinateur du développeur).
     if (location.hostname === 'localhost') {
       const db = await import('./lib/db'); const sync = await import('./lib/sync'); const cat = await import('./lib/catalog'); const ord = await import('./lib/orders');
       (window as any).__tsena = { save: db.save, get: db.get, getRaw: db.getRaw, all: db.all, syncNow: sync.syncNow, outboxCount: db.outboxCount, nextNumber: cat.nextNumber, customerIdFor: ord.customerIdFor, getMeta: db.getMeta, setMeta: db.setMeta, syncStatus: sync.syncStatus, optimizePhotos: (await import('./lib/maintenance')).optimizePhotos, cloudBackup: (await import('./lib/backup')).cloudBackup };
     }
+    stage('affichage');
     root.render(<App />);
   } catch (e: any) {
     root.render(

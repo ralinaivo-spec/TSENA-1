@@ -19,19 +19,30 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Poppins:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap">
   <!--CSS-->
   <script>
-    // Filet de sécurité : si TSENA ne démarre pas, afficher pourquoi et proposer de réparer (sans effacer les données).
+    // Filet de sécurité : si Trésor en ligne ne démarre pas, afficher pourquoi et proposer de réparer (sans effacer les données).
+    // Fenêtre posée PAR-DESSUS la page (jamais à la place) : si le chargement finit plus tard (beaucoup de données,
+    // appareil lent), l'application s'affiche quand même et la fenêtre disparaît toute seule.
     (function () {
-      var errs = [], shown = false;
+      var errs = [], box = null, t0 = Date.now();
       function esc(t) { return String(t).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+      function started() { var root = document.getElementById('root'); return !!(root && root.childElementCount); }
+      function remove() { if (box) { box.remove(); box = null; } }
       function panel() {
-        var root = document.getElementById('root');
-        if (shown || (root && root.childElementCount)) return;
-        shown = true;
-        document.body.innerHTML = '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:480px;margin:12vh auto;padding:24px;text-align:center;color:#172026">' +
-          '<h2 style="margin:0 0 12px">Trésor en ligne n\u2019a pas pu d\u00e9marrer</h2>' +
-          '<p style="color:#5b686c">Cela arrive parfois juste apr\u00e8s une mise \u00e0 jour. Touchez le bouton ci-dessous : vos donn\u00e9es ne sont pas effac\u00e9es.</p>' +
+        if (started()) { remove(); return; }
+        if (!box) {
+          box = document.createElement('div');
+          box.id = 'tsena-boot-help';
+          box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#F1ECFA;overflow:auto';
+          document.body.appendChild(box);
+          var watch = setInterval(function () { if (started()) { remove(); clearInterval(watch); } }, 500);
+        }
+        var stage = window.__tsenaStage || 'chargement du programme';
+        var secs = Math.round((Date.now() - t0) / 1000);
+        box.innerHTML = '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:480px;margin:12vh auto;padding:24px;text-align:center;color:#172026">' +
+          '<h2 style="margin:0 0 12px">' + (errs.length && !window.__tsenaStage ? 'Tr\u00e9sor en ligne n\u2019a pas pu d\u00e9marrer' : 'D\u00e9marrage plus long que d\u2019habitude\u2026') + '</h2>' +
+          '<p style="color:#5b686c">Patientez encore un peu : l\u2019application s\u2019ouvrira toute seule d\u00e8s qu\u2019elle est pr\u00eate. Si rien ne change, touchez le bouton : vos donn\u00e9es ne sont pas effac\u00e9es.</p>' +
           '<button id="tsena-fix" style="margin:16px 0;min-height:48px;padding:0 22px;border:0;border-radius:12px;background:#17695A;color:#fff;font-weight:700;font-size:16px;cursor:pointer">R\u00e9parer et recharger</button>' +
-          (errs.length ? '<p style="font-size:12px;color:#8a9497;word-break:break-word">D\u00e9tail : ' + esc(errs.slice(0, 3).join(' | ')) + '</p>' : '') + '</div>';
+          '<p style="font-size:12px;color:#8a9497;word-break:break-word">\u00c9tape : ' + esc(stage) + ' \u00b7 ' + secs + ' s' + (errs.length ? ' \u00b7 D\u00e9tail : ' + esc(errs.slice(0, 3).join(' | ')) : '') + '</p></div>';
         document.getElementById('tsena-fix').onclick = function () {
           var done = function () { location.reload(); };
           try {
@@ -42,14 +53,17 @@
           } catch (e) { done(); }
         };
       }
+      var page = location.href.split('#')[0];
       window.addEventListener('error', function (e) {
         var t = e.target, src = t && (t.src || t.href) || '';
         if (/fonts\.(googleapis|gstatic)\.com/.test(src)) return;
-        errs.push(t && (t.src || t.href) ? 'Fichier introuvable : ' + (t.src || t.href) : (e.message || 'erreur'));
-        setTimeout(panel, 6000);
+        if (src && src.split('#')[0] === page) return; // image sans adresse : sans importance
+        errs.push(src ? 'Fichier introuvable : ' + src : (e.message || 'erreur'));
+        setTimeout(panel, src && /\/assets\/app\./.test(src) ? 3000 : 20000);
       }, true);
-      window.addEventListener('unhandledrejection', function (e) { errs.push(String(e.reason && e.reason.message || e.reason)); setTimeout(panel, 6000); });
-      setTimeout(panel, 15000);
+      window.addEventListener('unhandledrejection', function (e) { errs.push(String(e.reason && e.reason.message || e.reason)); });
+      setTimeout(panel, 20000);
+      setInterval(function () { if (box) panel(); }, 5000);
     })();
   </script>
 </head>
