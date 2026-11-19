@@ -3,6 +3,7 @@
 export interface Release { date: string; items: string[] }
 export const CHANGELOG: Release[] = [
   { date: '2026-11-19', items: [
+    'Correction : articles « au choix » indiqués en confirmant un retour livreur daté d’un jour plus tôt (« Date réelle du retour ») — la vente des articles gardés compte maintenant le jour du retour (ex. C-G0181 : 75 000 Ar le 18/11), et non plus le jour de la saisie.',
     'Démarrage : la fenêtre « n’a pas pu démarrer » ne remplace plus l’application. Si le chargement est long (beaucoup de données, appareil lent), elle s’affiche par-dessus avec l’étape en cours, puis disparaît dès que l’application est prête ; une image sans adresse ne la déclenche plus.',
     'Préciser le choix du client / Confirmer le retour du livreur : la photo de chaque article s’affiche à côté de sa ligne (agrandie d’un toucher), pour reconnaître les articles sans retenir les références.',
   ] },

@@ -222,7 +222,10 @@ export const CHOICE_SALE_FROM = '2026-10-19';
 export function choiceSaleAt(o: Pick<Order, 'lines' | 'choiceNote' | 'dispatchedAt' | 'returnedAt'>): string | null {
   if (!o.choiceNote || !o.dispatchedAt || !o.lines.some((l) => l.isChoice)) return null;
   if (o.returnedAt && o.returnedAt.slice(0, 10) < CHOICE_SALE_FROM) return null;
-  const at = o.choiceNote.since ?? o.choiceNote.at;
+  let at = o.choiceNote.since ?? o.choiceNote.at;
+  // Choix noté en même temps que le retour, mais retour daté d'un jour plus tôt (« Date réelle du retour ») :
+  // la vente des articles gardés compte le jour du retour, pas le jour de la saisie.
+  if (o.returnedAt && o.returnedAt < at) at = o.returnedAt;
   return at > o.dispatchedAt ? at : o.dispatchedAt;
 }
 /** Pièces d'une ligne au choix déjà comptées en vente avant le retour (0 si aucune). */
