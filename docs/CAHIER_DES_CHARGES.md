@@ -719,6 +719,7 @@ Rapports → **Récap global** (remplace « Récapitulatif mensuel » ; l'ancien
 | Retour livreur — repérage | À côté de la case à cocher de chaque colis (Livraisons → Retour livreur, et fenêtre de règlement) : la ou les pages des articles entre parenthèses, ex. « C-12 (SANDALE, LAMPE) ». |
 
 ### Choix du client indiqué par le vendeur *(ajout du 17/10/2026)*
+- *(19/11/2026)* Dans « Préciser le choix du client » (vendeur et gérant) et « Confirmer le retour du livreur », **photo de chaque article** à côté de la ligne (agrandie d'un toucher).
 - Commande « En livraison » avec des articles partis **en choix** : le vendeur (droit « Retours et échanges ») touche **« Préciser le choix du client »** sur la fiche, indique pour chaque ligne en choix le nombre de pièces gardées (0 si tout rendu) et une remarque facultative. Rien n'est confirmé : la commande reste en livraison, le stock et l'argent ne bougent pas.
 - La fiche affiche « Choix du client indiqué par … le … » ; badge « Choix indiqué » dans les listes ; le choix reste modifiable jusqu'au retour.
 - Gérant : au **Retour livreur**, le colis n'est plus bloqué (le choix est repris) et peut être coché et réglé directement ; dans « Confirmer le retour du livreur », les quantités gardées sont pré-remplies. Les alertes « choix à préciser » ne comptent plus ces commandes.

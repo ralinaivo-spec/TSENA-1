@@ -2,6 +2,9 @@
 // La plus récente en premier. `date` : AAAA-MM-JJ.
 export interface Release { date: string; items: string[] }
 export const CHANGELOG: Release[] = [
+  { date: '2026-11-19', items: [
+    'Préciser le choix du client / Confirmer le retour du livreur : la photo de chaque article s’affiche à côté de sa ligne (agrandie d’un toucher), pour reconnaître les articles sans retenir les références.',
+  ] },
   { date: '2026-11-16', items: [
     'Commande annulée par erreur : bouton « Rétablir la commande » (gérant / super-admin) — la commande reprend son état d’avant (en livraison, livrée…), sa vente compte de nouveau à sa date d’origine, le stock est remis comme avant l’annulation ; raison obligatoire, gardée dans l’historique et le journal. Refusé si la semaine est déjà versée au patron. Alerte si le montant payé dépasse le total (paiement en double).',
   ] },

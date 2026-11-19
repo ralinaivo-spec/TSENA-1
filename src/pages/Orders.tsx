@@ -896,7 +896,7 @@ export function ReturnModal({ order: o, onClose }: { order: Order; onClose: () =
                 const v = get<Variant>('variants', l.variantId); const p = v && get<Product>('products', v.productId);
                 return (
                   <tr key={l.id} className={l.isChoice ? 'is-choice' : ''}>
-                    <td><strong>{p?.code}</strong> {variantLabel(v)} {l.isChoice && <Badge tone="warn">choix</Badge>}<div className="small muted">{fmtAr(l.unitPrice)}</div><LotTag l={l} /></td>
+                    <td><div className="row" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'center' }}><Thumb src={photoOf(v)} size={64} zoom alt={p?.name} /><div><strong>{p?.code}</strong> {variantLabel(v)} {l.isChoice && <Badge tone="warn">choix</Badge>}<div className="small muted">{fmtAr(l.unitPrice)}</div><LotTag l={l} /></div></div></td>
                     <td className="t-num num" data-label="Parti">{l.qty}</td>
                     <td data-label="Gardé par le client"><input className="cell-input" inputMode="numeric" aria-label="Gardé" placeholder={l.isChoice ? 'à préciser' : ''} aria-invalid={l.isChoice && (kept[l.id] ?? '').trim() === ''} value={kept[l.id]} onChange={(e) => setKept({ ...kept, [l.id]: e.target.value })} /></td>
                     <td className="t-num num" data-label="Revient en stock">{l.qty - keptNum[l.id]}</td>
@@ -1074,7 +1074,7 @@ export function ChoiceModal({ order: o, onClose }: { order: Order; onClose: () =
         <div className="table-wrap"><table className="table lines-table">
           <thead><tr><th>Article en choix</th><th className="t-num">Parti</th><th style={{ width: 120 }}>Gardé par le client</th></tr></thead>
           <tbody>{lines.map((l) => { const v = get<Variant>('variants', l.variantId); const p = v && get<Product>('products', v.productId); return (
-            <tr key={l.id} className="is-choice"><td><strong>{p?.name ?? p?.code}</strong> {variantLabel(v)}<div className="small muted">{p?.code} · {fmtAr(l.unitPrice)}</div></td>
+            <tr key={l.id} className="is-choice"><td><div className="row" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'center' }}><Thumb src={photoOf(v)} size={64} zoom alt={p?.name} /><div><strong>{p?.name ?? p?.code}</strong> {variantLabel(v)}<div className="small muted">{p?.code} · {fmtAr(l.unitPrice)}</div></div></div></td>
               <td className="t-num num">{l.qty}</td>
               <td><input className="cell-input" inputMode="numeric" aria-label={`Gardé ${p?.code ?? ''}`} placeholder="à préciser" aria-invalid={(kept[l.id] ?? '').trim() === ''} value={kept[l.id]} onChange={(e) => setKept({ ...kept, [l.id]: e.target.value })} /></td></tr>); })}</tbody>
         </table></div>
