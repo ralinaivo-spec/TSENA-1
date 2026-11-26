@@ -7,7 +7,7 @@ import { get, useTable } from '../lib/db';
 import {
   addMoves, categoryPath, fmtAr, fmtNum, incomingOf, MOVE_LABELS, parseNum, stockOf, useCatalog, variantLabel,
   type Category, type MoveType, type Product, type StockMove, type Variant, photoOf, matchQuery, productText, searchItems } from '../lib/catalog';
-import { Button, FilterSelect, Confirm, Empty, PageHead, TextField, fmtDateTime, navigate, toast, useRoute, MoreMatches, useKeep } from '../ui/kit';
+import { Button, FilterSelect, Confirm, Empty, PageHead, TextField, fmtDateTime, navigate, toast, useRoute, MoreMatches, useKeep, setKept } from '../ui/kit';
 import { ListDates, PeriodPicker, defaultPeriod, inPeriod, type ListOrder, type Period } from '../ui/period';
 import { categoryOptions, Thumb } from './Products';
 import { downloadBlob, writeXlsx } from '../lib/xlsx';
@@ -20,6 +20,7 @@ import { SortSelect, compareBy, useSortPref } from '../ui/stockSort';
 const coverText = (d: number) => d === Infinity ? 'aucune vente' : d <= 0 ? '—' : d > 365 ? '> 1 an' : `${d} j`;
 
 const TABS = [
+  { key: 'valeur', label: 'Valeur par page', perm: 'costs.view' },
   { key: 'etat', label: 'État du stock', perm: '' },
   { key: 'mouvements', label: 'Mouvements', perm: '' },
   { key: 'inventaire', label: 'Inventaire', perm: 'stock.adjust' },
@@ -36,6 +37,7 @@ export function StockPage() {
       <div className="tabs" role="tablist">
         {tabs.map((t) => <button key={t.key} role="tab" aria-selected={cur.key === t.key} onClick={() => navigate('/stock/' + t.key)}>{t.label}</button>)}
       </div>
+      {cur.key === 'valeur' && <StockValueTab />}
       {cur.key === 'etat' && <StockState />}
       {cur.key === 'mouvements' && <MovesTab />}
       {cur.key === 'inventaire' && <InventoryTab />}
@@ -176,6 +178,62 @@ function StockState() {
 }
 
 /** Résumé par page : où dort l'argent, et quelles pages mériteraient un boost. */
+/** Récap de la valeur du stock par page : où est l'argent, ce qui dort, ce qu'il faut faire. */
+function StockValueTab() {
+  const scope = useMyScope();
+  const orders = useTable<Order>('orders'); const boosts = useTable('boosts'); const moves = useTable('stockMoves');
+  const list = useMemo(() => stockByPage((p) => scope.product(p.id)).filter((r) => r.pieces > 0).sort((a, b) => b.value - a.value), [orders, boosts, moves, scope.on]);
+  const total = list.reduce((t, r) => t + r.value, 0);
+  const pcs = list.reduce((t, r) => t + r.pieces, 0);
+  const dormant = list.reduce((t, r) => t + r.dormantValue, 0);
+  const pct = (x: number) => (total ? Math.round((x / total) * 1000) / 10 : 0);
+  const top3 = list.slice(0, 3).reduce((t, r) => t + r.value, 0);
+  const open = (id: string) => { setKept('stock.cat', id === '_' ? '' : id); setKept('stock.f', 'in'); navigate('/stock/etat'); };
+  async function exportXlsx() {
+    const blob = await writeXlsx([{ name: 'Valeur par page', columns: [{ header: 'Page', width: 26 }, { header: 'Valeur du stock (Ar)', width: 18, number: true }, { header: 'Part (%)', width: 10, number: true }, { header: 'Pièces', width: 10, number: true }, { header: 'Dont dormant (Ar)', width: 18, number: true }, { header: `Vendus ${SALES_DAYS} j`, width: 12, number: true }, { header: 'Pour écouler', width: 14 }, { header: 'Conseil', width: 22 }],
+      rows: [...list.map((r) => [r.name, Math.round(r.value), pct(r.value), r.pieces, Math.round(r.dormantValue), r.sold, coverText(r.cover), ADVICE[r.advice].label]), ['TOTAL', Math.round(total), 100, pcs, Math.round(dormant), list.reduce((t, r) => t + r.sold, 0), '', '']] }]);
+    downloadBlob(blob, `Tresor-en-ligne-valeur-stock-par-page-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  }
+  return (
+    <>
+      <ScopeBar scope={scope} />
+      <div className="stat-grid">
+        <div className="card stat stat-strong"><span className="small muted">Valeur totale du stock (prix de revient)</span><strong className="stat-value num">{fmtAr(total)}</strong><span className="small muted">{fmtNum(pcs)} pièces · {list.length} page(s)</span></div>
+        <div className="card stat"><span className="small muted">Argent qui dort (aucune vente {SALES_DAYS} j)</span><strong className={`stat-value num ${dormant ? 'neg' : ''}`}>{fmtAr(dormant)}</strong><span className="small muted">{pct(dormant)} % du stock</span></div>
+        {list[0] && <div className="card stat"><span className="small muted">Page qui immobilise le plus</span><strong className="stat-value">{list[0].name}</strong><span className="small muted">{fmtAr(list[0].value)} · {pct(list[0].value)} %</span></div>}
+        {list.length > 3 && <div className="card stat"><span className="small muted">Les 3 premières pages</span><strong className="stat-value num">{pct(top3)} %</strong><span className="small muted">{fmtAr(top3)}</span></div>}
+      </div>
+      <div className="card card-flush">
+        <div className="card-pad row-between">
+          <div><h2>Valeur du stock par page</h2><p className="small muted">De la plus grande valeur à la plus petite. Touchez une page pour voir ses articles.</p></div>
+          <Button variant="ghost" className="btn-sm" icon="download" onClick={exportXlsx}>Excel</Button>
+        </div>
+        {list.length === 0 ? <Empty icon="box" title="Aucun stock">Les pages sans stock ne sont pas affichées.</Empty> : (
+          <div className="table-wrap"><table className="table value-table">
+            <thead><tr><th>#</th><th>Page</th><th className="t-num">Valeur du stock</th><th style={{ minWidth: 140 }}>Part</th><th className="t-num">Pièces</th><th className="t-num">Dont dormant</th><th className="t-num">Vendus {SALES_DAYS} j</th><th className="t-num">Pour écouler</th><th>Conseil</th></tr></thead>
+            <tbody>
+              {list.map((r, i) => (
+                <tr key={r.id} className="row-click" onClick={() => open(r.id)} title="Voir les articles de cette page">
+                  <td className="muted">{i + 1}</td>
+                  <td><strong>{r.name}</strong></td>
+                  <td className="t-num nowrap"><strong>{fmtAr(r.value)}</strong></td>
+                  <td><div className="share-bar"><span style={{ width: `${Math.max(2, pct(r.value))}%` }} /></div><span className="small muted">{pct(r.value)} %</span></td>
+                  <td className="t-num">{fmtNum(r.pieces)}</td>
+                  <td className={`t-num nowrap ${r.dormantValue ? 'neg' : ''}`}>{r.dormantValue ? fmtAr(r.dormantValue) : '—'}</td>
+                  <td className="t-num">{fmtNum(r.sold)}</td>
+                  <td className="t-num small nowrap">{coverText(r.cover)}</td>
+                  <td><Badge tone={ADVICE[r.advice].tone}>{ADVICE[r.advice].label}</Badge></td>
+                </tr>
+              ))}
+              <tr className="t-total"><td /><td>Total</td><td className="t-num nowrap">{fmtAr(total)}</td><td>100 %</td><td className="t-num">{fmtNum(pcs)}</td><td className="t-num nowrap">{fmtAr(dormant)}</td><td className="t-num">{fmtNum(list.reduce((t, r) => t + r.sold, 0))}</td><td /><td /></tr>
+            </tbody>
+          </table></div>
+        )}
+      </div>
+    </>
+  );
+}
+
 function PageStockCard({ showCost, keep }: { showCost: boolean; keep: (p: Product) => boolean }) {
   const orders = useTable<Order>('orders'); const boosts = useTable('boosts'); const moves = useTable('stockMoves');
   const [open, setOpen] = useKeep('stock.pages.open', false);

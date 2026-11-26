@@ -40,6 +40,8 @@ export function useKeep<T>(key: string, init: T | (() => T)): [T, (v: T | ((prev
   const set = useCallback((x: T | ((prev: T) => T)) => setV((prev) => { const n = typeof x === 'function' ? (x as (p: T) => T)(prev) : x; kept.set(key, n); return n; }), [key]);
   return [v, set];
 }
+/** Fixe à l'avance un filtre gardé (ex. ouvrir l'état du stock déjà filtré sur une page). */
+export const setKept = (key: string, v: unknown) => { kept.set(key, v); };
 /** Oublie les filtres gardés (déconnexion). */
 export const clearKept = () => kept.clear();
 

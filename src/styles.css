@@ -1344,3 +1344,7 @@ a.bell { text-decoration: none; }
 .windows-guide { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
 .windows-guide summary { cursor: pointer; }
 .windows-guide ul { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.share-bar { height: 8px; border-radius: 6px; background: var(--surface-2); overflow: hidden; margin-bottom: 2px; }
+.share-bar span { display: block; height: 100%; background: var(--brand); border-radius: 6px; }
+.row-click { cursor: pointer; }
+.row-click:hover td { background: var(--surface-2); }
