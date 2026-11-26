@@ -4,7 +4,7 @@ import { all, get } from './db';
 import { salesLedger } from './analytics';
 import { rootOf } from './scope';
 import { addDays, today } from './money';
-import { stockOf, type Category, type Product, type Variant } from './catalog';
+import { stockOf, variantPrice, type Category, type Product, type Variant } from './catalog';
 import { activeBoosts } from './boosts';
 
 export const SALES_DAYS = 30;
@@ -36,7 +36,7 @@ export function healthOf(stock: number, sold: number): Health | null {
   return coverDays(stock, sold) > BOOST_DAYS ? 'boost' : 'ok';
 }
 
-export interface PageStock { id: string; name: string; value: number; pieces: number; sold: number; cover: number; boosts: number; dormantValue: number; advice: 'boost' | 'promo' | 'ok' | 'empty' }
+export interface PageStock { id: string; name: string; value: number; /** au prix de vente détail */ retailValue: number; dormantRetail: number; pieces: number; sold: number; cover: number; boosts: number; dormantValue: number; advice: 'boost' | 'promo' | 'ok' | 'empty' }
 
 /** Résumé par page (catégorie principale) : valeur, ventes 30 j, boosts actifs aujourd'hui, conseil. */
 export function stockByPage(keep: (p: Product) => boolean = () => true): PageStock[] {
@@ -48,10 +48,11 @@ export function stockByPage(keep: (p: Product) => boolean = () => true): PageSto
     if (!p || p.active === false || v.active === false || p.kind === 'lot' || !keep(p)) continue;
     const id = rootOf(p.categoryId) || '_';
     let r = by.get(id);
-    if (!r) { r = { id, name: id === '_' ? 'Sans page' : get<Category>('categories', id)?.name ?? 'Page supprimée', value: 0, pieces: 0, sold: 0, cover: 0, boosts: 0, dormantValue: 0, advice: 'ok' }; by.set(id, r); }
+    if (!r) { r = { id, name: id === '_' ? 'Sans page' : get<Category>('categories', id)?.name ?? 'Page supprimée', value: 0, retailValue: 0, dormantRetail: 0, pieces: 0, sold: 0, cover: 0, boosts: 0, dormantValue: 0, advice: 'ok' }; by.set(id, r); }
     const s = Math.max(0, stockOf(v.id)); const q = sold.get(v.id) ?? 0; const val = s * (v.costAvg ?? 0);
-    r.pieces += s; r.value += val; r.sold += q;
-    if (s > 0 && q <= 0) r.dormantValue += val;
+    const rv = s * (variantPrice(v, p) ?? 0);
+    r.pieces += s; r.value += val; r.retailValue += rv; r.sold += q;
+    if (s > 0 && q <= 0) { r.dormantValue += val; r.dormantRetail += rv; }
   }
   const list = [...by.values()];
   for (const r of list) {
