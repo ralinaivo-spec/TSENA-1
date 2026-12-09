@@ -18,9 +18,14 @@ const put = async (c) => p.evaluate(async (c) => {
   if (c === 'refused') Object.assign(o, { status: 'refused', returnedAt: now, lines: [{ id: 'a', variantId: 'v1', qty: 1, unitPrice: 20000, qtyKept: 0, qtyReturned: 1 }] });
   if (c === 'cancel') Object.assign(o, { status: 'cancelled', statusDates: { cancelled: now }, lines: [{ id: 'a', variantId: 'v1', qty: 1, unitPrice: 20000 }] });
   if (c === 'partial') Object.assign(o, { status: 'partial', returnedAt: now, lines: [{ id: 'a', variantId: 'v1', qty: 1, unitPrice: 20000, qtyKept: 1, qtyReturned: 0 }, { id: 'b', variantId: 'v2', qty: 1, unitPrice: 20000, qtyKept: 0, qtyReturned: 1 }] });
+  const ch = (kept, ret) => Object.assign(o, { choiceNote: { at: now, kept: { a: kept, b: 0 } }, lines: [{ id: 'a', variantId: 'v1', qty: 1, unitPrice: 20000, isChoice: true, ...(ret ? { qtyKept: ret.a, qtyReturned: 1 - ret.a } : {}) }, { id: 'b', variantId: 'v2', qty: 1, unitPrice: 20000, isChoice: true, ...(ret ? { qtyKept: 0, qtyReturned: 1 } : {}) }] });
+  if (c === 'choix-out') { ch(1); o.status = 'out'; }
+  if (c === 'choix-livre') { ch(1, { a: 1 }); o.status = 'partial'; o.returnedAt = now; }
+  if (c === 'choix-refuse') { ch(1, { a: 0 }); o.status = 'refused'; o.returnedAt = now; }
+  if (c === 'choix-annule') { ch(1); o.status = 'cancelled'; o.statusDates = { cancelled: now }; }
   await pt('orders', o);
 }, c);
-for (const c of ['refused', 'cancel', 'partial']) {
+for (const c of ['refused', 'cancel', 'partial', 'choix-out', 'choix-livre', 'choix-refuse', 'choix-annule']) {
   await put(c); await p.reload(); await p.waitForTimeout(1500); await p.goto('http://localhost:5173/#/caisse-du-jour'); await p.waitForTimeout(1200);
   console.log((await p.locator('.stat').allInnerTexts()).map(t=>t.replace(/\s+/g,' ')).join(' | ')); await p.locator('.stat-click').nth(2).click(); await p.waitForTimeout(400);
   console.log(c, '=>', (await p.locator('.modal').innerText()).replace(/\s+/g, ' ').slice(200, 700));

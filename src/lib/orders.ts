@@ -242,6 +242,27 @@ export const choiceQty = (o: Pick<Order, 'lines'>) => o.lines.filter((l) => l.is
 export function itemsTotal(o: Pick<Order, 'lines' | 'adjusts'>) { return o.lines.filter((l) => !l.isChoice).reduce((s, l) => s + l.qty * l.unitPrice, 0) + adjustsTotal(o); }
 /** Montant des articles gardés : le prix du lot ne compte que pour les lots complets, le reste au prix normal. */
 export function keptTotal(o: Pick<Order, 'lines' | 'adjusts'>) { return o.lines.reduce((s, l) => s + (l.qtyKept ?? (l.isChoice ? 0 : l.qty)) * l.unitPrice, 0) + adjustsKeptTotal(o); }
+/** Part de la remise prise sur les articles vendus au départ (hors choix) ; le reste porte sur les articles en choix gardés
+ *  (commande dont tous les articles sont « en choix »). Ainsi la remise compte une seule fois, au prix remisé. */
+export const dispatchDiscount = (o: Order) => Math.min(o.discount || 0, itemsTotal(o));
+const choiceDiscount = (o: Order) => Math.max(0, (o.discount || 0) - itemsTotal(o));
+/** Valeurs (prix remisé) des articles en choix : comptés à la saisie du choix (pre) puis corrigés au retour (back). */
+export function choiceValues(o: Order) {
+  const ch = choiceDiscount(o);
+  const lines = o.lines.filter((l) => l.isChoice);
+  const pre0 = choiceSaleAt(o) ? lines.map((l) => ({ l, k: choicePreCounted(o, l) })).filter((x) => x.k > 0) : [];
+  const K1 = pre0.reduce((t, x) => t + x.k * x.l.unitPrice, 0);
+  const preTotal = Math.max(0, K1 - ch);
+  const s1 = K1 ? preTotal / K1 : 1;
+  const pre = pre0.map((x) => ({ ...x, value: x.k * x.l.unitPrice * s1 }));
+  const back0 = lines.map((l) => ({ l, d: (l.qtyKept ?? 0) - choicePreCounted(o, l) })).filter((x) => x.d);
+  const R = back0.reduce((t, x) => t + x.d * x.l.unitPrice, 0);
+  const K2 = lines.reduce((t, l) => t + (l.qtyKept ?? 0) * l.unitPrice, 0);
+  const delta = Math.max(0, K2 - ch) - (pre.length ? preTotal : 0);
+  const s2 = R ? delta / R : 1;
+  const back = back0.map((x) => ({ ...x, value: x.d * x.l.unitPrice * s2 }));
+  return { pre, preTotal: pre.length ? preTotal : 0, back };
+}
 /** Retour d'une commande remisée : coefficient à appliquer au prix normal des articles rendus (hors choix), pour que
  *  vente au départ − retour = montant réellement payé (orderTotal). Tout rendu / refusé : la remise est rendue avec
  *  (ex. 20 000 − remise 4 000 → retour de 16 000, pas 20 000). Retour partiel : la remise reste sur ce qui est gardé. */

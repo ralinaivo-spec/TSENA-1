@@ -4,6 +4,7 @@ export interface Release { date: string; items: string[] }
 export const CHANGELOG: Release[] = [
   { date: '2026-12-09', items: [
     'Commande avec remise refusée, annulée ou rendue : le retour retire le prix remisé (ex. 20 000 − remise 4 000 → retour de 16 000, plus 20 000). Retour partiel : la remise reste sur ce qui est gardé. Corrigé aussi pour les commandes passées (Caisse du jour, rapports, récap).',
+    'Commande remisée dont tous les articles sont « en choix » : la vente compte aussi au prix remisé (avant : prix normal ; ex. 2 en choix à 20 000, remise 4 000, 1 gardé → 16 000). Partout : Caisse du jour, récapitulatifs, rapports, bénéfice.',
   ] },
   { date: '2026-11-26', items: [
     'Stock → « Valeur par page » aussi pour les vendeurs : chacun voit seulement ses pages, la valeur étant calculée au prix de vente (pas de prix d’achat), de la page qui a le plus de stock à celle qui en a le moins. Le gérant voit en plus la colonne « Au prix de vente ».',

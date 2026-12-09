@@ -5,7 +5,7 @@ import { audit, currentUser, type User } from './auth';
 import { assertOpenAt } from './closed';
 import { variantCost, type Variant } from './catalog';
 import { adjustsKeptTotal, adjustsTotal } from './lots';
-import { choicePreCounted, choiceSaleAt, returnScale, courierSplit, isPickupZone, isWalkIn, itemsTotal, keptTotal, recordReturn, remaining, returnAt as returnAtImport, sellingLines, type Courier, type Order, type PayMethod } from './orders';
+import { choicePreCounted, choiceSaleAt, choiceValues, dispatchDiscount, returnScale, courierSplit, isPickupZone, isWalkIn, itemsTotal, keptTotal, recordReturn, remaining, returnAt as returnAtImport, sellingLines, type Courier, type Order, type PayMethod } from './orders';
 
 // ---------- Comptes ----------
 export type AccountId = PayMethod | 'bank';
@@ -466,24 +466,25 @@ export function report(from: string, to: string): Report {
     if (!o.dispatchedAt) continue;
     const nonChoice = sellingLines(o);
     if (inR(o.dispatchedAt)) {
-      const value = itemsTotal(o) - (o.discount || 0);
+      const value = itemsTotal(o) - dispatchDiscount(o);
       addSale(o, value, nonChoice.reduce((t, l) => t + l.qty * costOf(l.variantId), 0), true);
       if (o.pickedUp && o.status !== 'cancelled') s.walkIns.push(o);
       else if (o.status !== 'cancelled') { const d = deliveryNet(o); s.deliveries.push({ o, courierId: isPickupZone(o.zoneId) ? '' : o.courierId || '', value, ...d, settled: !!o.courierSettledAt }); }
     }
     // Choix indiqué par le vendeur : articles gardés vendus dès la saisie du choix (complété ou corrigé au retour).
     const chAt = choiceSaleAt(o);
-    const preVal = chAt ? o.lines.reduce((t, l) => t + choicePreCounted(o, l) * l.unitPrice, 0) : 0;
+    const cv = choiceValues(o); // remise comprise
+    const preVal = cv.preTotal;
     const preCost = chAt ? o.lines.reduce((t, l) => t + choicePreCounted(o, l) * costOf(l.variantId), 0) : 0;
     if (preVal && inR(chAt!)) addSale(o, preVal, preCost, false);
     const back = o.status === 'cancelled' ? o.statusDates?.cancelled : o.returnedAt;
     if (inR(back)) {
       let ret = 0, retCost = 0;
-      if (o.status === 'cancelled') { ret = itemsTotal(o) - (o.discount || 0) + preVal; retCost = nonChoice.reduce((t, l) => t + l.qty * costOf(l.variantId), 0) + preCost; }
+      if (o.status === 'cancelled') { ret = itemsTotal(o) - dispatchDiscount(o) + preVal; retCost = nonChoice.reduce((t, l) => t + l.qty * costOf(l.variantId), 0) + preCost; }
       else {
         const kRet = returnScale(o); // commande remisée : retour au prix remisé (comme compté au départ)
         for (const l of o.lines) {
-          if (l.isChoice) { const k = (l.qtyKept ?? 0) - choicePreCounted(o, l); if (k > 0) addSale(o, k * l.unitPrice, k * costOf(l.variantId), false); else if (k < 0) { ret -= k * l.unitPrice; retCost -= k * costOf(l.variantId); } }
+          if (l.isChoice) { const b = cv.back.find((x) => x.l === l); const k = b?.d ?? 0; if (k > 0) addSale(o, b!.value, k * costOf(l.variantId), false); else if (k < 0) { ret -= b!.value; retCost -= k * costOf(l.variantId); } }
           else { const r = l.qtyReturned ?? 0; ret += r * l.unitPrice * kRet; retCost += r * costOf(l.variantId); }
         }
         ret += (adjustsTotal(o) - adjustsKeptTotal(o)) * kRet; // lot devenu incomplet : prix normal pour ce qui est gardé
