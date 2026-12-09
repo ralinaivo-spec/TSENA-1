@@ -5,7 +5,7 @@ import { audit, currentUser, type User } from './auth';
 import { assertOpenAt } from './closed';
 import { variantCost, type Variant } from './catalog';
 import { adjustsKeptTotal, adjustsTotal } from './lots';
-import { choicePreCounted, choiceSaleAt, courierSplit, isPickupZone, isWalkIn, itemsTotal, keptTotal, recordReturn, remaining, returnAt as returnAtImport, sellingLines, type Courier, type Order, type PayMethod } from './orders';
+import { choicePreCounted, choiceSaleAt, returnScale, courierSplit, isPickupZone, isWalkIn, itemsTotal, keptTotal, recordReturn, remaining, returnAt as returnAtImport, sellingLines, type Courier, type Order, type PayMethod } from './orders';
 
 // ---------- Comptes ----------
 export type AccountId = PayMethod | 'bank';
@@ -481,11 +481,12 @@ export function report(from: string, to: string): Report {
       let ret = 0, retCost = 0;
       if (o.status === 'cancelled') { ret = itemsTotal(o) - (o.discount || 0) + preVal; retCost = nonChoice.reduce((t, l) => t + l.qty * costOf(l.variantId), 0) + preCost; }
       else {
+        const kRet = returnScale(o); // commande remisée : retour au prix remisé (comme compté au départ)
         for (const l of o.lines) {
           if (l.isChoice) { const k = (l.qtyKept ?? 0) - choicePreCounted(o, l); if (k > 0) addSale(o, k * l.unitPrice, k * costOf(l.variantId), false); else if (k < 0) { ret -= k * l.unitPrice; retCost -= k * costOf(l.variantId); } }
-          else { const r = l.qtyReturned ?? 0; ret += r * l.unitPrice; retCost += r * costOf(l.variantId); }
+          else { const r = l.qtyReturned ?? 0; ret += r * l.unitPrice * kRet; retCost += r * costOf(l.variantId); }
         }
-        ret += adjustsTotal(o) - adjustsKeptTotal(o); // lot devenu incomplet : prix normal pour ce qui est gardé
+        ret += (adjustsTotal(o) - adjustsKeptTotal(o)) * kRet; // lot devenu incomplet : prix normal pour ce qui est gardé
         for (const rl of o.returnLines || []) { ret += rl.qty * rl.unitPrice; retCost += rl.qty * costOf(rl.variantId); }
         if (o.credit && !(o.returnLines || []).length) ret += o.credit;
         s.courierFees += o.feeCharged ?? 0;

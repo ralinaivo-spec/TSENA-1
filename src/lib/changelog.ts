@@ -2,6 +2,9 @@
 // La plus récente en premier. `date` : AAAA-MM-JJ.
 export interface Release { date: string; items: string[] }
 export const CHANGELOG: Release[] = [
+  { date: '2026-12-09', items: [
+    'Commande avec remise refusée, annulée ou rendue : le retour retire le prix remisé (ex. 20 000 − remise 4 000 → retour de 16 000, plus 20 000). Retour partiel : la remise reste sur ce qui est gardé. Corrigé aussi pour les commandes passées (Caisse du jour, rapports, récap).',
+  ] },
   { date: '2026-11-26', items: [
     'Stock → « Valeur par page » aussi pour les vendeurs : chacun voit seulement ses pages, la valeur étant calculée au prix de vente (pas de prix d’achat), de la page qui a le plus de stock à celle qui en a le moins. Le gérant voit en plus la colonne « Au prix de vente ».',
     'Stock : nouvel onglet « Valeur par page », ouvert en premier — valeur totale du stock, argent qui dort, page qui immobilise le plus, part des 3 premières pages, puis un tableau des pages de la plus grande valeur à la plus petite (valeur, part en %, pièces, dont dormant, vendus 30 j, pour écouler, conseil). Toucher une page ouvre ses articles ; export Excel. Réservé à qui voit les prix d’achat.',

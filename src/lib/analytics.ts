@@ -2,7 +2,7 @@
 // pour le tableau de bord et les rapports (période, heure, jour, mois, article, client, vendeur, livreur…).
 import { all, get } from './db';
 import { stockOf, variantCost, incomingOf, type Category, type Product, type Purchase, type Variant } from './catalog';
-import { choicePreCounted, choiceSaleAt, isPickupZone, isWalkIn, sellingLines, type Courier, type Order } from './orders';
+import { choicePreCounted, choiceSaleAt, returnScale, isPickupZone, isWalkIn, sellingLines, type Courier, type Order } from './orders';
 import { dayOf, type CashMove, type FinanceCategory } from './money';
 import { purchaseTotalAr, purchasePaid, purchaseTotal } from './purchases';
 import { adjustKept, type Adjust } from './lots';
@@ -81,11 +81,12 @@ export function salesLedger(from?: string, to?: string): SaleLine[] {
       continue;
     }
     if (o.returnedAt && inR(o.returnedAt)) {
+      const k = returnScale(o); // remise : on retire ce qui avait été compté au départ (prix remisé), pas le prix normal
       for (const l of o.lines) {
         if (l.isChoice) { const d = (l.qtyKept ?? 0) - choicePreCounted(o, l); if (d) push(o, o.returnedAt, d > 0 ? 'sale' : 'return', l.variantId, d, d * l.unitPrice); }
-        else if (l.qtyReturned) push(o, o.returnedAt, 'return', l.variantId, -l.qtyReturned, -l.qtyReturned * l.unitPrice, lotOver(o, l));
+        else if (l.qtyReturned) push(o, o.returnedAt, 'return', l.variantId, -l.qtyReturned, -l.qtyReturned * l.unitPrice * k, lotOver(o, l));
       }
-      for (const a of adj) { const back = a.qty - adjustKept(a, o.lines, adj); if (back) push(o, o.returnedAt, 'return', '', 0, -back * a.unit, adjOver(a)); }
+      for (const a of adj) { const back = a.qty - adjustKept(a, o.lines, adj); if (back) push(o, o.returnedAt, 'return', '', 0, -back * a.unit * k, adjOver(a)); }
       for (const rl of o.returnLines || []) push(o, o.returnedAt, 'return', rl.variantId, -rl.qty, -rl.qty * rl.unitPrice);
     }
   }

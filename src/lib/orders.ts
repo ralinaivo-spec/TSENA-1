@@ -242,6 +242,22 @@ export const choiceQty = (o: Pick<Order, 'lines'>) => o.lines.filter((l) => l.is
 export function itemsTotal(o: Pick<Order, 'lines' | 'adjusts'>) { return o.lines.filter((l) => !l.isChoice).reduce((s, l) => s + l.qty * l.unitPrice, 0) + adjustsTotal(o); }
 /** Montant des articles gardés : le prix du lot ne compte que pour les lots complets, le reste au prix normal. */
 export function keptTotal(o: Pick<Order, 'lines' | 'adjusts'>) { return o.lines.reduce((s, l) => s + (l.qtyKept ?? (l.isChoice ? 0 : l.qty)) * l.unitPrice, 0) + adjustsKeptTotal(o); }
+/** Retour d'une commande remisée : coefficient à appliquer au prix normal des articles rendus (hors choix), pour que
+ *  vente au départ − retour = montant réellement payé (orderTotal). Tout rendu / refusé : la remise est rendue avec
+ *  (ex. 20 000 − remise 4 000 → retour de 16 000, pas 20 000). Retour partiel : la remise reste sur ce qui est gardé. */
+export function returnScale(o: Order): number {
+  const disc = o.discount || 0;
+  if (!disc) return 1;
+  const nc = o.lines.filter((l) => !l.isChoice);
+  const base = nc.reduce((t, l) => t + l.qty * l.unitPrice, 0) + adjustsTotal(o);
+  const keptNC = nc.reduce((t, l) => t + (l.qtyKept ?? l.qty) * l.unitPrice, 0) + adjustsKeptTotal(o);
+  const returnedRaw = base - keptNC;
+  if (returnedRaw <= 0) return 1;
+  const choiceKept = o.lines.filter((l) => l.isChoice).reduce((t, l) => t + (l.qtyKept ?? 0) * l.unitPrice, 0);
+  const finalNC = Math.max(0, keptNC + choiceKept - disc) - choiceKept;
+  const returnTotal = (base - disc) - finalNC;
+  return Math.max(0, returnTotal / returnedRaw);
+}
 export const paidTotal = (o: Order) => (o.payments || []).reduce((s, p) => s + p.amount, 0);
 const isClosed = (o: Order) => ['delivered', 'partial', 'refused'].includes(o.status);
 /** Montant total à payer par le client (articles − remise − reprise + frais). */
