@@ -625,7 +625,7 @@ function SystemTab() {
       <VersionAndResync />
       <ClearDataCard />
       <div className="card stack" style={{ borderColor: 'var(--danger)' }}>
-        <div><h3>Remettre à l'état d'origine</h3><Help>Efface toutes les données et tous les comptes sur tous les appareils, et remet le compte super-admin avec son mot de passe d'origine. Une sauvegarde est faite juste avant.</Help></div>
+        <div><h3>Remettre à l'état d'origine</h3><Help>Efface toutes les données et tous les comptes sur tous les appareils, sauf le compte super-admin, qui garde son mot de passe actuel. Une sauvegarde est faite juste avant.</Help></div>
         <div><Button variant="danger" icon="trash" onClick={() => setResetOpen(true)}>Remettre à l'état d'origine</Button></div>
       </div>
       {resetOpen && <Confirm title="Remettre à l'état d'origine" danger confirmLabel="Tout effacer" typeToConfirm="EFFACER" onClose={() => setResetOpen(false)}

@@ -10,7 +10,7 @@ const body = async () => N(await p.locator('body').innerText());
 const logout = async () => { await p.evaluate(() => window.__tsena.setMeta('session', null)); await p.reload(); await p.waitForTimeout(800); };
 const login = async (pwd) => { await p.getByLabel("Nom d'utilisateur").fill('super-adm'); await p.locator('input[type=password]').fill(pwd); await p.keyboard.press('Enter'); await p.waitForTimeout(900); };
 await p.goto('http://localhost:5173/'); await p.waitForTimeout(700);
-await login('anosy');
+await login('essai-local-1');
 ok((await body()).includes('Bienvenue, Super-admin'), 'écran de première connexion');
 // Sans réponse à la question : refus expliqué
 await p.getByLabel('Nouveau mot de passe').fill('Secret-2026'); await p.getByLabel('Retapez le mot de passe').fill('Secret-2026');
@@ -26,7 +26,7 @@ const u = await p.evaluate(() => window.__tsena.get('users', 'user-superadmin'))
 ok(!u.mustChangePassword && !u.secretAnswerHash, 'mot de passe changé, aucune question secrète enregistrée');
 // Reconnexion
 await logout();
-await login('anosy');
+await login('essai-local-1');
 ok((await body()).includes('incorrect'), 'l’ancien mot de passe ne marche plus');
 await login('Secret-2026');
 t = await body();

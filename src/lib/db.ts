@@ -212,6 +212,19 @@ export async function remove(table: TableName, id: string) {
   await save(table, { id, deleted: true });
 }
 
+/**
+ * Oublie une fiche sur CET appareil seulement (rien n'est envoyé au cloud) : utilisé quand une fiche créée ici avant
+ * de relier l'appareil doit laisser la place à celle, plus ancienne et en usage, du cloud.
+ */
+export async function forgetLocal(table: TableName, id: string) {
+  const tx = idb!.transaction([table, '_outbox'], 'readwrite');
+  tx.objectStore(table).delete(id);
+  tx.objectStore('_outbox').delete(table + ':' + id);
+  await done(tx);
+  cache.get(table)?.delete(id);
+  notify(table);
+}
+
 export interface OutboxEntry { key: string; tbl: TableName; id: string; at: string; fields?: string[]; base?: Record<string, number> }
 export interface SyncConflictLog extends Conflict { tbl: string; recId: string }
 

@@ -1,6 +1,6 @@
 // Écrans d'accès : connexion, première connexion, mot de passe oublié, verrouillage.
 import { useState, type ReactNode } from 'react';
-import { checkPasswordStrength, checkSecretAnswer, findUser, managesOwnPassword, login, logout, roleOf, SECRET_QUESTIONS, setPassword, setSecretQuestion, audit, type User } from '../lib/auth';
+import { checkPasswordStrength, checkSecretAnswer, createFirstSuperAdmin, findUser, managesOwnPassword, needsNewPassword, noAccountYet, login, logout, roleOf, SECRET_QUESTIONS, setPassword, setSecretQuestion, audit, type User } from '../lib/auth';
 import { all, save, setMeta, useMeta, useTable } from '../lib/db';
 import { checkPin, hasPin, maskEmail, resetByEmail, sendResetLink } from '../lib/maintenance';
 import { getCloud } from '../lib/sync';
@@ -50,10 +50,60 @@ function AuthShell({ children }: { children: ReactNode }) {
 }
 
 export function LoginScreen() {
-  const [mode, setMode] = useState<'login' | 'forgot' | 'cloud'>('login');
+  const [mode, setMode] = useState<'login' | 'forgot' | 'cloud' | 'create'>('login');
+  useTable('users');
   if (mode === 'forgot') return <ForgotScreen onBack={() => setMode('login')} />;
   if (mode === 'cloud') return <CloudScreen onBack={() => setMode('login')} />;
+  // Nouvel appareil sans aucun compte et pas encore relié au cloud : pas de compte par défaut, on choisit quoi faire.
+  if (noAccountYet() && !getCloud()) return mode === 'create' ? <CreateSuperAdminScreen onBack={() => setMode('login')} /> : <FirstInstallScreen onCloud={() => setMode('cloud')} onCreate={() => setMode('create')} />;
   return <LoginForm onForgot={() => setMode('forgot')} onCloud={() => setMode('cloud')} />;
+}
+
+/** Premier lancement sur un appareil sans aucun compte : relier au cloud de la société, ou nouvelle installation. */
+function FirstInstallScreen({ onCloud, onCreate }: { onCloud: () => void; onCreate: () => void }) {
+  return (
+    <AuthShell>
+      <div>
+        <h2>Bienvenue</h2>
+        <p className="muted">Cet appareil n’a encore aucun compte.</p>
+      </div>
+      <div className="stack">
+        <Button block icon="cloud" onClick={onCloud}>Relier au cloud de la société</Button>
+        <p className="small muted">La société utilise déjà Trésor en ligne sur d’autres appareils ? Reliez celui-ci : les comptes et les données arrivent tout seuls.</p>
+        <Button block variant="ghost" icon="key" onClick={onCreate}>Nouvelle installation</Button>
+        <p className="small muted">Première utilisation dans la société : vous choisissez le mot de passe du compte super-admin.</p>
+      </div>
+    </AuthShell>
+  );
+}
+
+/** Nouvelle installation : le super-admin choisit son mot de passe (il n'existe aucun mot de passe par défaut). */
+function CreateSuperAdminScreen({ onBack }: { onBack: () => void }) {
+  const [pwd, setPwd] = useState('');
+  const [pwd2, setPwd2] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const strength = pwd ? checkPasswordStrength(pwd) : null;
+  return (
+    <AuthShell>
+      <div>
+        <h2>Nouvelle installation</h2>
+        <p className="muted">Choisissez le mot de passe du compte super-admin (identifiant <strong>super-adm</strong>). Gardez-le en lieu sûr.</p>
+      </div>
+      <form className="stack" onSubmit={async (e) => {
+        e.preventDefault();
+        if (strength) return;
+        if (pwd !== pwd2) return setError('Les deux mots de passe ne sont pas identiques.');
+        setBusy(true); setError(null);
+        try { await createFirstSuperAdmin(pwd); } catch (err: any) { setError(err.message); } finally { setBusy(false); }
+      }}>
+        <PasswordField label="Mot de passe du super-admin" required value={pwd} onChange={setPwd} autoComplete="new-password" error={strength} hint="Au moins 6 caractères, lettres et chiffres." autoFocus />
+        <PasswordField label="Retapez le mot de passe" required value={pwd2} onChange={setPwd2} autoComplete="new-password" error={error} />
+        <Button type="submit" block busy={busy} disabled={!pwd || !pwd2}>Créer le compte</Button>
+      </form>
+      <Button variant="quiet" onClick={onBack}>Retour</Button>
+    </AuthShell>
+  );
 }
 
 function LoginForm({ onForgot, onCloud }: { onForgot: () => void; onCloud: () => void }) {
@@ -223,7 +273,8 @@ export function CloudFields({ url, setUrl, k, setK, email, setEmail, pwd, setPwd
  * On peut changer seulement le mot de passe et valider ; la question secrète sera proposée à une prochaine connexion.
  */
 export function FirstSetupScreen({ user }: { user: User }) {
-  const needPwd = !!user.mustChangePassword;
+  useMeta('weakPassword', null);
+  const needPwd = needsNewPassword(user);
   const [pwd, setPwd] = useState('');
   const [pwd2, setPwd2] = useState('');
   const [question, setQuestion] = useState(user.secretQuestion || SECRET_QUESTIONS[0]);
@@ -241,7 +292,7 @@ export function FirstSetupScreen({ user }: { user: User }) {
       <div>
         <h2>Bienvenue, {user.fullName}</h2>
         <p className="muted">
-          {needPwd ? 'Choisissez votre propre mot de passe. La question secrète, pour le retrouver si vous l’oubliez, peut attendre : touchez « Plus tard » à côté d’elle.' : 'Choisissez une question secrète pour pouvoir retrouver votre mot de passe.'}
+          {needPwd ? 'Votre mot de passe actuel est provisoire ou trop connu : choisissez votre propre mot de passe. La question secrète, pour le retrouver si vous l’oubliez, peut attendre : touchez « Plus tard » à côté d’elle.' : 'Choisissez une question secrète pour pouvoir retrouver votre mot de passe.'}
         </p>
       </div>
       <form className="stack" onSubmit={async (e) => {

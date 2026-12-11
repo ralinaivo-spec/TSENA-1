@@ -6,7 +6,7 @@ import { TreasuryPage } from './pages/Treasury';
 import { RecapPage } from './pages/Recap';
 import { WorkDateBanner } from './pages/Tools';
 import { ReportsPage } from './pages/Reports';
-import { managesOwnPassword, roleOf, useCan, useCurrentUser, logout, useMe } from './lib/auth';
+import { managesOwnPassword, needsNewPassword, roleOf, useCan, useCurrentUser, logout, useMe } from './lib/auth';
 import { all, getMeta, setMeta, useMeta } from './lib/db';
 import { CHANGELOG } from './lib/changelog';
 import { useApplyAppearance, useCompany } from './lib/settings';
@@ -94,6 +94,7 @@ export function App() {
   const company = useCompany();
   const [locked, setLocked] = useState(false);
   const setupSkipped = useMeta<boolean>('setupSkipped', false);
+  useMeta('weakPassword', null);
 
   // Verrouillage automatique après inactivité.
   useEffect(() => {
@@ -124,7 +125,7 @@ export function App() {
   else if (resetGranted && Date.now() - resetGranted.at < 30 * 60_000) screen = <EmailResetScreen />;
   else if (!user) screen = <LoginScreen />;
   else if (locked) screen = <LockScreen user={user} onUnlock={() => setLocked(false)} />;
-  else if (managesOwnPassword(user) && (user.mustChangePassword || !user.secretAnswerHash) && !setupSkipped) screen = <FirstSetupScreen user={user} />;
+  else if (managesOwnPassword(user) && (needsNewPassword(user) || !user.secretAnswerHash) && !setupSkipped) screen = <FirstSetupScreen user={user} />;
   else screen = <Shell />;
 
   return (

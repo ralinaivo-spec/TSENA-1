@@ -42,7 +42,7 @@
 
 - Nom d'utilisateur + mot de passe.
 - **Les mots de passe des vendeurs, magasiniers et du propriétaire sont choisis et donnés par le gérant ou le super-admin** (champ mot de passe dans la fiche utilisateur, visible d'eux seuls). Ces utilisateurs ne peuvent pas changer leur mot de passe eux-mêmes : en cas d'oubli, ils s'adressent au gérant. Seuls le super-admin et le gérant gèrent leur propre mot de passe et leur question secrète.
-- Compte super-admin par défaut : `super-adm`, avec le mot de passe d'origine communiqué au gérant — **changement obligatoire du mot de passe à la première connexion** (sinon n'importe qui ayant lu ce document pourrait entrer).
+- Compte super-admin `super-adm` : **aucun mot de passe par défaut**. À la première installation, le super-admin choisit lui-même son mot de passe ; un nouvel appareil est relié au cloud et reçoit les comptes existants. Un mot de passe trop connu (ancien mot de passe d'origine…) est signalé à la connexion avec une demande de changement, sans bloquer l'accès.
 - À la première connexion de chaque utilisateur : choix d'une **question secrète** parmi des suggestions proposées automatiquement par le logiciel, + adresse e-mail facultative.
 - Mot de passe oublié : par **e-mail** (lien de réinitialisation), par **question secrète**, ou par l'**admin / super-admin**.
 - Code PIN rapide (4–6 chiffres) optionnel pour déverrouiller l'appli sur son propre téléphone.

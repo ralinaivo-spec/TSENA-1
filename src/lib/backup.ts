@@ -263,9 +263,13 @@ export async function factoryReset() {
   await save('roles', DEFAULT_ROLES.map((r) => ({ ...r, permsCatalog: PERMISSIONS.map((p) => p.key), deleted: false })));
   await restoreDefaultZones();
   await restoreDefaultFinance();
+  // Le compte super-admin est remis à zéro mais garde son mot de passe actuel : aucun mot de passe par défaut n'est
+  // recréé (il serait connu de tous). S'il n'existait pas, un mot de passe aléatoire est mis : le super-admin le
+  // retrouve par « Mot de passe oublié » (e-mail du cloud).
+  const keepHash = (get<User>('users', SUPERADMIN_ID)?.passwordHash) || await hashSecret(crypto.getRandomValues(new Uint32Array(4)).join('-'));
   await save('users', {
     id: SUPERADMIN_ID, username: 'super-adm', fullName: 'Super-admin', roleId: 'role-superadmin', active: true,
-    passwordHash: await hashSecret('anosy'), mustChangePassword: true, secretQuestion: undefined, secretAnswerHash: undefined, email: undefined, deleted: false,
+    passwordHash: keepHash, mustChangePassword: false, secretQuestion: undefined, secretAnswerHash: undefined, email: undefined, deleted: false,
   } as Partial<User>);
   await audit('Remise à zéro', "Logiciel remis à l'état d'origine");
   await syncNow();

@@ -1,5 +1,5 @@
 // Comptes, connexion, mots de passe, questions secrètes et journal d'activité.
-import { all, applyRemote, get, getMeta, save, setMeta, setWriter, useMeta, useTable, type BaseRecord } from './db';
+import { all, applyRemote, get, getMeta, getRaw, save, setMeta, setWriter, useMeta, useTable, type BaseRecord } from './db';
 import { hashSecret, normalizeAnswer, verifySecret } from './crypto';
 import { DEFAULT_ROLES, PERMISSIONS, SUPERADMIN_ROLE } from './permissions';
 
@@ -33,6 +33,7 @@ export interface Role extends BaseRecord {
 }
 
 export const SUPERADMIN_ID = 'user-superadmin';
+declare const __TEST_ADMIN_PASSWORD__: string;
 const SEED_TIME = '2000-01-01T00:00:00.000Z';
 
 export const SECRET_QUESTIONS = [
@@ -48,20 +49,25 @@ export const SECRET_QUESTIONS = [
   'Quelle était la marque de votre premier téléphone ?',
 ];
 
-/** Crée le super-admin et les rôles de départ s'ils n'existent pas encore sur cet appareil. */
+/**
+ * Crée les rôles de départ s'ils n'existent pas encore sur cet appareil.
+ * Aucun compte avec un mot de passe connu d'avance n'est créé : sur une nouvelle installation, le super-admin choisit
+ * lui-même son mot de passe au premier lancement (ou l'appareil est relié au cloud et reçoit les comptes existants).
+ * Un compte déjà présent n'est jamais modifié.
+ */
 export async function seedAccounts() {
   const roles = DEFAULT_ROLES.map((r) => ({
     tbl: 'roles', id: r.id,
     data: { ...r, permsCatalog: PERMISSIONS.map((p) => p.key), createdAt: SEED_TIME, updatedAt: SEED_TIME } as BaseRecord,
   }));
-  const superAdmin = {
-    tbl: 'users', id: SUPERADMIN_ID,
-    data: {
+  await applyRemote(roles);
+  // Tests automatiques sur l'ordinateur du développeur uniquement (jamais dans la version mise en ligne).
+  if (__TEST_ADMIN_PASSWORD__ && location.hostname === 'localhost' && !getRaw('users', SUPERADMIN_ID)) {
+    await applyRemote([{ tbl: 'users', id: SUPERADMIN_ID, data: {
       id: SUPERADMIN_ID, username: 'super-adm', fullName: 'Super-admin', roleId: SUPERADMIN_ROLE, active: true,
-      passwordHash: await hashSecret('anosy'), mustChangePassword: true, createdAt: SEED_TIME, updatedAt: SEED_TIME,
-    } as BaseRecord,
-  };
-  await applyRemote([...roles, superAdmin]);
+      passwordHash: await hashSecret(__TEST_ADMIN_PASSWORD__), mustChangePassword: true, createdAt: SEED_TIME, updatedAt: SEED_TIME,
+    } as BaseRecord }]);
+  }
 
   // Nouveaux droits ajoutés par une mise à jour : on les donne aux rôles de départ qui doivent les avoir.
   const keys = PERMISSIONS.map((p) => p.key);
@@ -104,6 +110,27 @@ export async function seedAccounts() {
   }
 }
 
+// ---- Première installation ----
+/** Aucun compte sur cet appareil : nouvelle installation (ou appareil pas encore relié au cloud). */
+export function noAccountYet(): boolean {
+  return !all<User>('users').some((u) => !u.removed);
+}
+/**
+ * Nouvelle installation : le super-admin choisit son propre mot de passe (aucun mot de passe par défaut).
+ * Refusé dès qu'un compte existe sur cet appareil : un compte en place n'est jamais remplacé.
+ */
+export async function createFirstSuperAdmin(pwd: string) {
+  if (!noAccountYet() || getRaw('users', SUPERADMIN_ID)) throw new Error('Un compte existe déjà sur cet appareil : connectez-vous avec lui.');
+  const weak = checkPasswordStrength(pwd);
+  if (weak) throw new Error(weak);
+  await save('users', {
+    id: SUPERADMIN_ID, username: 'super-adm', fullName: 'Super-admin', roleId: SUPERADMIN_ROLE, active: true,
+    passwordHash: await hashSecret(pwd), mustChangePassword: false,
+  } as Partial<User>);
+  await setMeta('localFirstInstall', true); // voir connectCloud : le compte du cloud reste prioritaire
+  await login('super-adm', pwd);
+}
+
 // ---- Session ----
 interface Session { userId: string; at: string }
 
@@ -128,6 +155,10 @@ export function useMe(): User {
 }
 export function roleOf(user?: User): Role | undefined {
   return user ? get<Role>('roles', user.roleId) : undefined;
+}
+/** Le compte doit-il choisir un nouveau mot de passe (provisoire, ou trop connu à la dernière connexion) ? */
+export function needsNewPassword(user: User): boolean {
+  return !!user.mustChangePassword || getMeta('weakPassword', null) === user.id;
 }
 /** Seuls le super-admin et le gérant gèrent leur propre mot de passe ; les autres reçoivent le leur du gérant. */
 export function managesOwnPassword(user?: User): boolean {
@@ -182,6 +213,9 @@ export async function login(username: string, password: string): Promise<User> {
   if (!user.active) throw new Error("Ce compte est désactivé. Contactez l'admin.");
   await setMeta('loginFails', { ...fails, [user.username]: { n: 0 } });
   await setMeta('setupSkipped', false);
+  // Mot de passe trop connu (ex. l'ancien mot de passe d'origine) : on propose de le changer, sans bloquer l'accès.
+  // Rien n'est modifié dans le compte : l'information reste sur cet appareil, le temps de la session.
+  await setMeta('weakPassword', managesOwnPassword(user) && checkPasswordStrength(password) ? user.id : null);
   await setMeta('session', { userId: user.id, at: new Date().toISOString() });
   await setMeta('lastActivity', Date.now());
   await audit('Connexion', `${user.fullName} s'est connecté(e)`);
@@ -206,6 +240,7 @@ export function checkPasswordStrength(pwd: string): string | null {
 
 export async function setPassword(userId: string, pwd: string, opts: { mustChange?: boolean; reason: string }) {
   await save('users', { id: userId, passwordHash: await hashSecret(pwd), mustChangePassword: !!opts.mustChange });
+  if (getMeta('weakPassword', null) === userId) await setMeta('weakPassword', null);
   const u = get<User>('users', userId);
   await audit('Mot de passe', `${opts.reason} — ${u?.fullName ?? userId}`, 'users', userId);
 }

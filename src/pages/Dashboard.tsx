@@ -18,7 +18,7 @@ import { Delta } from './Reports';
 import { useMyScope } from '../lib/scope';
 import { situation, type PageSit } from '../lib/situation';
 import type { Courier } from '../lib/orders';
-import { managesOwnPassword, roleOf, SUPERADMIN_ID, useCan, useCurrentUser, type User, useMe } from '../lib/auth';
+import { managesOwnPassword, needsNewPassword, roleOf, SUPERADMIN_ID, useCan, useCurrentUser, type User, useMe } from '../lib/auth';
 import { useMeta, useTable } from '../lib/db';
 import type { Order } from '../lib/orders';
 import { isWalkIn } from '../lib/orders';
@@ -69,11 +69,11 @@ function Board() {
   return (
     <>
       <PageHead title={`${hello}, ${me.fullName.split(' ')[0]}`} subtitle={<span style={{ textTransform: 'capitalize' }}>{today}</span>} />
-      {managesOwnPassword(me) && (me.mustChangePassword || !me.secretAnswerHash) && hiddenFor !== session?.at && (
+      {managesOwnPassword(me) && (needsNewPassword(me) || !me.secretAnswerHash) && hiddenFor !== session?.at && (
         <div className="notice">
           <Icon name="key" />
           <span style={{ flex: 1 }}>
-            {me.mustChangePassword ? 'Votre compte utilise encore le mot de passe provisoire. ' : ''}
+            {needsNewPassword(me) ? 'Votre mot de passe est provisoire ou trop connu : choisissez-en un nouveau. ' : ''}
             {!me.secretAnswerHash ? 'Aucune question secrète n’est définie. ' : ''}
             <a href="#/compte">Régler maintenant dans Mon compte</a>
           </span>
