@@ -7,7 +7,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); i
 p.on('pageerror', (e) => { console.log('ERR', e.message); fail++; });
 await p.goto('http://localhost:5173/'); await p.waitForTimeout(600);
 await p.getByLabel("Nom d'utilisateur").fill('super-adm'); await p.locator('input[type=password]').fill('anosy'); await p.keyboard.press('Enter');
-await p.getByRole('button', { name: 'Plus tard' }).click(); await p.waitForTimeout(400);
+await p.getByRole('button', { name: 'Continuer sans rien changer' }).click(); await p.waitForTimeout(400);
 await p.evaluate(async () => { const t = window.__tsena; const now = new Date().toISOString();
   await t.save('products', [{ id: 'pj', code: 'PJ', name: 'Pyjama lapin', priceRetail: 20000, active: true, tiers: [{ qty: 3, price: 50000 }] }, { id: 'lm', code: 'LM', name: 'Lampe moto', priceRetail: 30000, active: true }, { id: 'pc', code: 'PC', name: 'Porte-clé', priceRetail: 3000, active: true }]);
   await t.save('variants', [{ id: 'pjr', productId: 'pj', sku: 'PJ R', color: 'Rose', costAvg: 8000, active: true }, { id: 'pjb', productId: 'pj', sku: 'PJ B', color: 'Bleu', costAvg: 8000, active: true }, { id: 'lmv', productId: 'lm', sku: 'LM', costAvg: 12000, active: true }, { id: 'pcv', productId: 'pc', sku: 'PC', costAvg: 800, active: true }]);

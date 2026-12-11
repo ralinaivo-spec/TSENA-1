@@ -7,7 +7,7 @@ p.on('pageerror', (e) => console.log('ERR', e.message));
 await p.goto('http://localhost:5173/'); await p.waitForTimeout(600);
 await p.getByLabel("Nom d'utilisateur").fill('super-adm');
 await p.locator('input[type=password]').fill('anosy'); await p.keyboard.press('Enter');
-await p.getByRole('button', { name: 'Plus tard' }).click(); await p.waitForTimeout(500);
+await p.getByRole('button', { name: 'Continuer sans rien changer' }).click(); await p.waitForTimeout(500);
 await p.evaluate(async () => { const t = window.__tsena; const at = new Date().toISOString();
   await t.save('categories', [{ id: 'c1', name: 'PYJAMAS' }, { id: 'c1a', name: 'Enfant', parentId: 'c1' }, { id: 'c2', name: 'SANDALE' }]);
   await t.save('products', [
@@ -29,7 +29,7 @@ for (const [path, sel, name] of [['#/articles', '.list .list-item-title', 'Artic
   await p.getByLabel('Catégorie').first().selectOption('c2'); await p.waitForTimeout(300); await p.getByLabel('Catégorie').first().selectOption(''); await p.waitForTimeout(300);
   ok(await p.getByLabel('Trier par').inputValue() === 'qty', `${name} : tri manuel gardé en changeant de catégorie`);
   await p.reload(); await p.waitForTimeout(900);
-  const later = p.getByRole('button', { name: 'Plus tard' }); if (await later.count()) await later.click();
+  const later = p.getByRole('button', { name: 'Continuer sans rien changer' }); if (await later.count()) await later.click();
   ok(await p.getByLabel('Trier par').inputValue() === 'qty', `${name} : tri gardé après rechargement`);
   await p.getByRole('button', { name: 'Revenir au tri par défaut' }).click(); await p.waitForTimeout(300);
   ok(await p.getByLabel('Trier par').inputValue() === 'value' && await p.getByRole('button', { name: 'Revenir au tri par défaut' }).count() === 0, `${name} : retour au tri par défaut`);

@@ -5,7 +5,7 @@ p.on('pageerror', e => console.log('ERR', e.message));
 await p.goto('http://localhost:5173/');
 await p.getByLabel("Nom d'utilisateur").fill('super-adm');
 await p.locator('input[type=password]').fill('anosy'); await p.keyboard.press('Enter');
-await p.getByRole('button', { name: 'Plus tard' }).click(); await p.waitForTimeout(800);
+await p.getByRole('button', { name: 'Continuer sans rien changer' }).click(); await p.waitForTimeout(800);
 const put = async (c) => p.evaluate(async (c) => {
   const db = await new Promise(r => { const q = indexedDB.open('tsena'); q.onsuccess = () => r(q.result); });
   const now = new Date().toISOString(); const d = new Date(); d.setHours(8, 30, 0, 0); const morning = d.toISOString();

@@ -218,7 +218,10 @@ export function CloudFields({ url, setUrl, k, setK, email, setEmail, pwd, setPwd
   );
 }
 
-/** Première connexion : nouveau mot de passe obligatoire, puis question secrète. */
+/**
+ * Première connexion : nouveau mot de passe, et question secrète (facultative : « Plus tard » à côté du questionnaire).
+ * On peut changer seulement le mot de passe et valider ; la question secrète sera proposée à une prochaine connexion.
+ */
 export function FirstSetupScreen({ user }: { user: User }) {
   const needPwd = !!user.mustChangePassword;
   const [pwd, setPwd] = useState('');
@@ -227,6 +230,7 @@ export function FirstSetupScreen({ user }: { user: User }) {
   const [custom, setCustom] = useState('');
   const [answer, setAnswer] = useState('');
   const [email, setEmail] = useState(user.email || '');
+  const [askLater, setAskLater] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const strength = pwd ? checkPasswordStrength(pwd) : null;
@@ -237,7 +241,7 @@ export function FirstSetupScreen({ user }: { user: User }) {
       <div>
         <h2>Bienvenue, {user.fullName}</h2>
         <p className="muted">
-          {needPwd ? 'Choisissez votre propre mot de passe, puis une question secrète pour le retrouver si vous l’oubliez.' : 'Choisissez une question secrète pour pouvoir retrouver votre mot de passe.'}
+          {needPwd ? 'Choisissez votre propre mot de passe. La question secrète, pour le retrouver si vous l’oubliez, peut attendre : touchez « Plus tard » à côté d’elle.' : 'Choisissez une question secrète pour pouvoir retrouver votre mot de passe.'}
         </p>
       </div>
       <form className="stack" onSubmit={async (e) => {
@@ -247,15 +251,23 @@ export function FirstSetupScreen({ user }: { user: User }) {
           if (strength) return;
           if (pwd !== pwd2) return setError('Les deux mots de passe ne sont pas identiques.');
         }
-        if (!finalQuestion) return setError('Écrivez votre question.');
-        if (answer.trim().length < 2) return setError('Écrivez une réponse.');
+        if (!askLater) {
+          if (!finalQuestion) return setError('Écrivez votre question.');
+          if (answer.trim().length < 2) return setError('Écrivez une réponse, ou touchez « Plus tard » à côté de la question secrète.');
+        }
         setBusy(true);
         try {
           if (needPwd) await setPassword(user.id, pwd, { reason: 'Changé à la première connexion' });
-          await setSecretQuestion(user.id, finalQuestion, answer);
+          if (!askLater) await setSecretQuestion(user.id, finalQuestion, answer);
           if (email !== (user.email || '')) await save('users', { id: user.id, email: email.trim() });
-          await audit('Compte', 'Première connexion terminée', 'users', user.id);
-          toast('Votre compte est prêt.');
+          if (askLater) {
+            await audit('Compte', needPwd ? 'Mot de passe changé, question secrète reportée' : 'Question secrète reportée', 'users', user.id);
+            await setMeta('setupSkipped', true); // la question secrète sera proposée à la prochaine connexion
+            toast(needPwd ? 'Mot de passe changé. La question secrète vous sera proposée plus tard.' : 'La question secrète vous sera proposée plus tard.');
+          } else {
+            await audit('Compte', 'Première connexion terminée', 'users', user.id);
+            toast('Votre compte est prêt.');
+          }
         } catch (err: any) { setError(err.message); }
         finally { setBusy(false); }
       }}>
@@ -265,19 +277,32 @@ export function FirstSetupScreen({ user }: { user: User }) {
             <PasswordField label="Retapez le mot de passe" required value={pwd2} onChange={setPwd2} autoComplete="new-password" />
           </>
         )}
-        <SelectField label="Question secrète" value={question} onChange={setQuestion} hint="Choisissez une question dont vous seul connaissez la réponse."
-          options={[...SECRET_QUESTIONS.map((q) => ({ value: q, label: q })), { value: '__custom', label: 'Écrire ma propre question…' }]} />
-        {question === '__custom' && <TextField label="Votre question" required value={custom} onChange={setCustom} />}
-        <TextField label="Réponse" required value={answer} onChange={setAnswer} autoComplete="off" hint="Les majuscules et les accents ne comptent pas." />
+        {askLater ? (
+          <div className="row-between">
+            <span className="small muted">Question secrète : vous la choisirez plus tard.</span>
+            <Button variant="quiet" type="button" onClick={() => setAskLater(false)}>La choisir maintenant</Button>
+          </div>
+        ) : (
+          <div className="stack">
+            <div className="row-between">
+              <strong className="small">Question secrète (facultative)</strong>
+              <Button variant="ghost" type="button" onClick={() => { setAskLater(true); setError(null); }}>Plus tard</Button>
+            </div>
+            <SelectField label="Question secrète" value={question} onChange={setQuestion} hint="Choisissez une question dont vous seul connaissez la réponse."
+              options={[...SECRET_QUESTIONS.map((q) => ({ value: q, label: q })), { value: '__custom', label: 'Écrire ma propre question…' }]} />
+            {question === '__custom' && <TextField label="Votre question" required value={custom} onChange={setCustom} />}
+            <TextField label="Réponse" value={answer} onChange={setAnswer} autoComplete="off" hint="Les majuscules et les accents ne comptent pas." />
+          </div>
+        )}
         <TextField label="E-mail (facultatif)" type="email" value={email} onChange={setEmail} autoCapitalize="none" />
         {error && <div className="notice notice-danger"><Icon name="alert" /><span>{error}</span></div>}
-        <Button type="submit" busy={busy} block>Terminer</Button>
+        <Button type="submit" busy={busy} block>{needPwd ? 'Enregistrer' : 'Terminer'}</Button>
       </form>
       <div className="row-between">
-        <Button variant="ghost" onClick={async () => { await audit('Compte', 'Première configuration reportée', 'users', user.id); await setMeta('setupSkipped', true); }}>Plus tard</Button>
+        <Button variant="quiet" onClick={async () => { await audit('Compte', 'Première configuration reportée', 'users', user.id); await setMeta('setupSkipped', true); }}>Continuer sans rien changer</Button>
         <Button variant="quiet" onClick={() => logout()}>Se déconnecter</Button>
       </div>
-      <p className="small muted">« Plus tard » : cet écran reviendra à la prochaine connexion.</p>
+      <p className="small muted">« Continuer sans rien changer » : cet écran reviendra à la prochaine connexion.</p>
     </AuthShell>
   );
 }

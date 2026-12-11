@@ -7,7 +7,7 @@ p.on('pageerror', (e) => console.log('ERR', e.message));
 const T = (fn, a) => p.evaluate(fn, a);
 await p.goto('http://localhost:5173/'); await p.waitForTimeout(600);
 await p.getByLabel("Nom d'utilisateur").fill('super-adm'); await p.locator('input[type=password]').fill('anosy'); await p.keyboard.press('Enter');
-await p.getByRole('button', { name: 'Plus tard' }).click(); await p.waitForTimeout(400);
+await p.getByRole('button', { name: 'Continuer sans rien changer' }).click(); await p.waitForTimeout(400);
 await T(async () => { const t = window.__tsena; const now = new Date().toISOString();
   await t.save('categories', { id: 'c1', name: 'Pyjama' });
   await t.save('products', [{ id: 'p1', code: 'LAP', name: 'Pyjama lapin', categoryId: 'c1', priceRetail: 20000, active: true }]);
@@ -23,7 +23,7 @@ await T(async () => { const t = window.__tsena; const sa = t.get('users', 'super
   await t.save('users', { id: 'u-hery', username: 'hery', fullName: 'Hery', roleId: 'role-seller', passwordHash: sa.passwordHash, salt: sa.salt, active: true }); });
 const login = async (u) => { await p.goto('http://localhost:5173/#/compte'); await p.waitForTimeout(300); await p.locator('button', { hasText: 'Se déconnecter' }).first().click(); await p.waitForTimeout(400);
   await p.getByLabel("Nom d'utilisateur").fill(u); await p.locator('input[type=password]').fill('anosy'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
-  const l = p.getByRole('button', { name: 'Plus tard' }); if (await l.count()) await l.click(); };
+  const l = p.getByRole('button', { name: 'Continuer sans rien changer' }); if (await l.count()) await l.click(); };
 await login('hery');
 await p.goto('http://localhost:5173/#/commandes/o1'); await p.waitForTimeout(500);
 ok(await p.getByRole('button', { name: /Confirmer le retour/ }).count() === 0, 'vendeur : pas de « Confirmer le retour »');

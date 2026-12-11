@@ -6,7 +6,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); i
 p.on('pageerror', (e) => { console.log('ERR', e.message); fail++; });
 await p.goto('http://localhost:5173/'); await p.waitForTimeout(600);
 await p.getByLabel("Nom d'utilisateur").fill('super-adm'); await p.locator('input[type=password]').fill('anosy'); await p.keyboard.press('Enter');
-await p.getByRole('button', { name: 'Plus tard' }).click(); await p.waitForTimeout(400);
+await p.getByRole('button', { name: 'Continuer sans rien changer' }).click(); await p.waitForTimeout(400);
 await p.evaluate(async () => { await window.__tsena.save('categories', { id: 'pp', name: 'Poignet précieux', attrs: [
   { id: 't', name: 'Type', required: true, active: true, values: [{ id: 'enf', label: 'Enfant', code: 'ENF' }] }, { id: 'm', name: 'Modèle', required: true, active: true, values: [{ id: 'me1', label: 'ME1', code: 'ME1' }] }] }); });
 await p.goto('http://localhost:5173/#/import'); await p.waitForTimeout(400);
