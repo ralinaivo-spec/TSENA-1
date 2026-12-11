@@ -29,6 +29,9 @@ const result = await esbuild.build({
     'process.env.NODE_ENV': '"production"',
     __APP_VERSION__: JSON.stringify(pkg.version),
     __BUILD_DATE__: JSON.stringify(BUILT),
+    // Compte d'essai pour les tests automatiques, seulement avec « --serve » (ordinateur du développeur, localhost).
+    // La version mise en ligne n'a aucun mot de passe par défaut.
+    __TEST_ADMIN_PASSWORD__: JSON.stringify(process.argv.includes('--serve') ? (process.env.TSENA_TEST_PASSWORD || 'essai-local-1') : ''),
   },
   logLevel: 'warning',
 });

@@ -24,7 +24,9 @@ Logiciel de gestion commerciale : achats (Chine), stock, ventes en ligne et en b
 
 ## Première connexion
 
-Identifiant `super-adm`, mot de passe d'origine fourni séparément — il doit être changé dès la première connexion.
+Aucun mot de passe par défaut. Sur un nouvel appareil : « Relier au cloud de la société » (les comptes existants arrivent), ou « Nouvelle installation » : on choisit alors le mot de passe du compte `super-adm`.
+
+Tests automatiques : `npm run dev` crée sur `localhost` seulement un compte d'essai `super-adm` (mot de passe `essai-local-1`, ou la variable `TSENA_TEST_PASSWORD`).
 
 ## Technique
 

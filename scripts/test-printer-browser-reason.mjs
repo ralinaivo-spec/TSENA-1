@@ -6,7 +6,7 @@ const p = await ctx.newPage();
 p.on('pageerror', e => console.log('ERR', e.message));
 await p.goto('http://localhost:5173/');
 await p.getByLabel("Nom d'utilisateur").fill('super-adm');
-await p.locator('input[type=password]').fill('anosy'); await p.keyboard.press('Enter');
+await p.locator('input[type=password]').fill('essai-local-1'); await p.keyboard.press('Enter');
 await p.getByRole('button', { name: 'Continuer sans rien changer' }).click(); await p.waitForTimeout(800);
 await p.goto('http://localhost:5173/#/parametres/imprimantes'); await p.waitForTimeout(1000);
 await p.getByRole('button', { name: 'Ajouter une imprimante' }).first().click(); await p.waitForTimeout(400);

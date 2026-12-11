@@ -1,7 +1,7 @@
 // Synchronisation avec le cloud (Supabase) : envoie les modifications locales,
 // récupère celles des autres appareils. Toutes les 15 s, et juste après chaque saisie.
 import { useSyncExternalStore } from 'react';
-import { all, applyRemote, getMeta, outboxClear, outboxCount, outboxEntries, getRaw, save, setMeta, setWriteHook, type BaseRecord, type SyncConflictLog } from './db';
+import { all, applyRemote, forgetLocal, getMeta, outboxClear, outboxCount, outboxEntries, getRaw, save, setMeta, setWriteHook, type BaseRecord, type SyncConflictLog } from './db';
 
 export interface CloudConfig {
   url: string;
@@ -46,6 +46,13 @@ export async function connectCloud(url: string, anonKey: string, email: string, 
   // Vérifie que la table de synchronisation existe.
   const check = await fetch(`${cfg.url}/rest/v1/records?select=id&limit=1`, { headers: headers({ ...cfg, ...tokens }) });
   if (!check.ok) throw new Error("Connexion réussie, mais la table « records » est introuvable. Exécutez le script SQL d'installation dans Supabase.");
+  // Compte super-admin créé sur cet appareil avant de le relier : si le cloud a déjà le sien, c'est celui du cloud
+  // (en usage sur les autres appareils) qui est gardé. Le compte d'ici est oublié, il ne remplace rien.
+  if (getMeta('localFirstInstall', false)) {
+    const sa = await fetch(`${cfg.url}/rest/v1/records?select=id&tbl=eq.users&id=eq.user-superadmin`, { headers: headers({ ...cfg, ...tokens }) });
+    if (sa.ok && ((await sa.json()) as unknown[]).length) { await forgetLocal('users', 'user-superadmin'); await setMeta('session', null); }
+    await setMeta('localFirstInstall', false);
+  }
   await setMeta('cloud', { ...cfg, ...tokens });
   await setMeta('lastRev', 0);
   syncNow();

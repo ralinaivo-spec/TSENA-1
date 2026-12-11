@@ -4,7 +4,7 @@ const p = await (await b.newContext({ viewport: { width: 1300, height: 1000 } })
 p.on('pageerror', e => console.log('ERR', e.message));
 await p.goto('http://localhost:5173/');
 await p.getByLabel("Nom d'utilisateur").fill('super-adm');
-await p.locator('input[type=password]').fill('anosy'); await p.keyboard.press('Enter');
+await p.locator('input[type=password]').fill('essai-local-1'); await p.keyboard.press('Enter');
 await p.getByRole('button', { name: 'Continuer sans rien changer' }).click(); await p.waitForTimeout(800);
 await p.evaluate(async () => {
   const db = await new Promise(r => { const q = indexedDB.open('tsena'); q.onsuccess = () => r(q.result); });
@@ -33,7 +33,7 @@ const p2 = p;
 await p2.getByText('Se déconnecter').first().click(); await p2.waitForTimeout(800);
 const c = p2.getByRole('button', { name: /Se déconnecter/ }); if (await c.count() > 1) { await c.last().click(); await p2.waitForTimeout(800); }
 await p2.getByLabel("Nom d'utilisateur").fill('nathalie');
-await p2.locator('input[type=password]').fill('anosy'); await p2.keyboard.press('Enter'); await p2.waitForTimeout(1200);
+await p2.locator('input[type=password]').fill('essai-local-1'); await p2.keyboard.press('Enter'); await p2.waitForTimeout(1200);
 for (const n of ['Plus tard', 'Continuer']) { const bt = p2.getByRole('button', { name: n }); if (await bt.count()) { await bt.first().click(); await p2.waitForTimeout(500); } }
 await p2.goto('http://localhost:5173/#/stock'); await p2.waitForTimeout(2500);
 await p2.screenshot({ path: '/tmp/claude-0/t/sv3.png' });
