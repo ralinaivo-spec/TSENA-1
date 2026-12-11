@@ -7,7 +7,7 @@ p.on('pageerror', e => console.log('ERR', e.message));
 await p.goto('http://localhost:5173/');
 await p.getByLabel("Nom d'utilisateur").fill('super-adm');
 await p.locator('input[type=password]').fill('anosy'); await p.keyboard.press('Enter');
-await p.getByRole('button', { name: 'Plus tard' }).click(); await p.waitForTimeout(800);
+await p.getByRole('button', { name: 'Continuer sans rien changer' }).click(); await p.waitForTimeout(800);
 await p.goto('http://localhost:5173/#/parametres/imprimantes'); await p.waitForTimeout(1000);
 await p.getByRole('button', { name: 'Ajouter une imprimante' }).first().click(); await p.waitForTimeout(400);
 console.log((await p.locator('.modal .choice-list').innerText()).replace(/\s+/g, ' ').slice(0, 500));

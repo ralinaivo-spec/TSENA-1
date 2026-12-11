@@ -11,7 +11,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); i
 p.on('pageerror', (e) => { console.log('ERR', e.message); fail++; });
 await p.goto('http://localhost:5173/'); await p.waitForTimeout(600);
 await p.getByLabel("Nom d'utilisateur").fill('super-adm'); await p.locator('input[type=password]').fill('anosy'); await p.keyboard.press('Enter');
-await p.getByRole('button', { name: 'Plus tard' }).click(); await p.waitForTimeout(400);
+await p.getByRole('button', { name: 'Continuer sans rien changer' }).click(); await p.waitForTimeout(400);
 await p.evaluate(async () => {
   const attrs = (pre) => [{ id: 'm', name: 'Modèle', required: true, active: true, values: [] }, { id: 't', name: 'Taille', required: true, active: true, values: [{ id: pre + 'l', label: 'L', code: 'L' }, { id: pre + 'xl', label: 'XL', code: 'XL' }] }];
   await window.__tsena.save('categories', [
