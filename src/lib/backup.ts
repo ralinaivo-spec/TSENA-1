@@ -131,12 +131,53 @@ export async function readBackup(file: File, password?: string): Promise<{ meta:
   return { meta, data: meta.payload };
 }
 
-export async function restoreBackup(data: Record<string, BaseRecord[]>, mode: 'replace' | 'merge', label: string) {
+// ---- Opérations plus récentes que la sauvegarde (montrées avant de restaurer, gardées par défaut) ----
+const TABLE_LABEL: Record<string, string> = {
+  users: 'Utilisateur', roles: 'Rôle', settings: 'Paramètre', categories: 'Page / catégorie', products: 'Article', variants: 'Variante',
+  stockMoves: 'Mouvement de stock', suppliers: 'Fournisseur', purchases: 'Achat', receptions: 'Réception', zones: 'Zone de livraison',
+  couriers: 'Livreur', customers: 'Client', orders: 'Vente / commande', printStations: 'Poste d’impression', cashMoves: 'Mouvement de caisse',
+  financeCategories: 'Catégorie de dépense', recurring: 'Opération récurrente', courierSettlements: 'Compte livreur', closings: 'Clôture',
+  boosts: 'Boost', boostReadings: 'Relevé de boost', pageMessages: 'Messages de page', payouts: 'Versement au patron',
+  prospects: 'Client à suivre', handovers: 'Versement vendeur', inventories: 'Inventaire',
+};
+/** Tables de suivi : gardées aussi, mais pas détaillées dans la liste (trop nombreuses, rien à ressaisir). */
+const TRACE_TABLES = new Set(['audit', 'devices', 'syncConflicts', 'printJobs']);
+export interface NewerOp { tbl: string; id: string; at: string; by: string; what: string; kind: 'ajoutée' | 'modifiée' | 'supprimée'; trace: boolean }
+
+function describe(t: string, r: any): string {
+  const name = r.number || r.name || r.fullName || r.label || r.code || r.sku || r.description || r.phone || r.reason || '';
+  return `${TABLE_LABEL[t] ?? t}${name ? ` ${String(name).slice(0, 60)}` : ''}`;
+}
+
+/**
+ * Ce qui a été saisi ou modifié ici APRÈS la sauvegarde : fiches dont la version actuelle est plus récente que celle
+ * de la sauvegarde, ou créées après la sauvegarde. Une restauration qui les écraserait ferait perdre ce travail.
+ */
+export function newerThanBackup(data: Record<string, BaseRecord[]>): NewerOp[] {
+  const backupAt = Object.values(data).flat().reduce((m, r) => (r?.updatedAt && r.updatedAt > m ? r.updatedAt : m), '');
+  const here = dumpAll();
+  const out: NewerOp[] = [];
+  for (const t of TABLES) {
+    if (!Array.isArray(data[t])) continue; // table absente de la sauvegarde : la restauration n'y touche pas
+    const old = new Map(data[t].map((r) => [r.id, r]));
+    for (const r of here[t] ?? []) {
+      const b = old.get(r.id);
+      if (b ? !(r.updatedAt > b.updatedAt) : (r.deleted || !(r.updatedAt > backupAt))) continue;
+      out.push({ tbl: t, id: r.id, at: r.updatedAt, by: (r as any)._by || '—', what: describe(t, r), kind: !b ? 'ajoutée' : r.deleted && !b.deleted ? 'supprimée' : 'modifiée', trace: TRACE_TABLES.has(t) });
+    }
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+export async function restoreBackup(data: Record<string, BaseRecord[]>, mode: 'replace' | 'merge', label: string, opts: { keepNewer?: boolean } = {}) {
+  const keepNewer = opts.keepNewer ?? true; // par défaut : les opérations plus récentes que la sauvegarde sont gardées
+  const newer = newerThanBackup(data);
   // Sécurité : on télécharge d'abord l'état actuel, pour pouvoir revenir en arrière.
   await downloadBackup();
   await createRestorePoint(`Avant restauration de ${label}`);
-  await restoreAll(data, mode);
-  await audit('Restauration', `${mode === 'replace' ? 'Remplacement' : 'Fusion'} depuis ${label}`);
+  await restoreAll(data, mode, { keep: keepNewer ? new Set(newer.map((o) => o.tbl + ':' + o.id)) : undefined });
+  const n = newer.filter((o) => !o.trace).length;
+  await audit('Restauration', `${mode === 'replace' ? 'Remplacement' : 'Fusion'} depuis ${label}${n ? ` · ${n} opération(s) plus récente(s) ${keepNewer ? 'gardée(s)' : 'effacée(s) à la demande'}` : ''}`);
   syncNow();
 }
 

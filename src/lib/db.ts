@@ -323,17 +323,19 @@ export function dumpAll(): Record<string, BaseRecord[]> {
 }
 
 /** Remplace (ou fusionne) le contenu des tables par celui d'une sauvegarde. */
-export async function restoreAll(data: Record<string, BaseRecord[]>, mode: 'replace' | 'merge') {
+export async function restoreAll(data: Record<string, BaseRecord[]>, mode: 'replace' | 'merge', opts: { keep?: Set<string> } = {}) {
   const tables = TABLES.filter((t) => Array.isArray(data[t]));
+  // Fiches à garder telles qu'elles sont ici (« table:id ») : ni remplacées par la sauvegarde, ni supprimées.
+  const keep = opts.keep ?? new Set<string>();
   const tx = idb!.transaction([...tables, '_outbox'], 'readwrite');
   const now = nowIso();
   for (const t of tables) {
     const store = tx.objectStore(t);
     if (mode === 'replace') {
       // Les enregistrements absents de la sauvegarde sont marqués supprimés (pour que le cloud suive).
-      const keep = new Set(data[t].map((r) => r.id));
+      const inBackup = new Set(data[t].map((r) => r.id));
       for (const r of cache.get(t)!.values()) {
-        if (!keep.has(r.id) && !r.deleted) {
+        if (!inBackup.has(r.id) && !r.deleted && !keep.has(t + ':' + r.id)) {
           const del = stampWrite(r as any, { deleted: true }, { by: writer.name, dev: getMeta('deviceId', '') }) as BaseRecord;
           store.put(del);
           cache.get(t)!.set(r.id, del);
@@ -342,6 +344,7 @@ export async function restoreAll(data: Record<string, BaseRecord[]>, mode: 'repl
       }
     }
     for (const r of data[t]) {
+      if (keep.has(t + ':' + r.id)) continue; // version d'ici plus récente que la sauvegarde : gardée
       // Version restaurée : tous ses champs sont horodatés maintenant, pour qu'elle l'emporte partout.
       const { _f, _v, ...plain } = r as any;
       const rec = stampWrite(undefined, plain, { by: writer.name, dev: getMeta('deviceId', '') }) as BaseRecord;
