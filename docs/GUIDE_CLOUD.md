@@ -33,6 +33,13 @@ C'est un compte unique que **chaque appareil** utilisera pour se relier (les ven
 3. **Password** : un mot de passe solide, **notez-le**.
 4. Cochez **Auto Confirm User**.
 5. Cliquez **Create user**.
+6. Inscrivez ce compte comme **membre** (sans cela, TSENA refuse de s'y relier) : **SQL Editor** → **New query**, collez la ligne ci-dessous en remplaçant l'adresse par celle du compte, puis **Run** :
+
+   ```sql
+   insert into public.members (user_id, email) select id, email from auth.users where email = 'cloud@votresociete.mg';
+   ```
+
+   Seuls les comptes inscrits ainsi peuvent lire ou modifier les données : un autre compte créé par erreur dans le projet ne voit rien.
 
 ## 4. Récupérer les deux clés
 

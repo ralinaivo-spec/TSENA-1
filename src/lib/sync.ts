@@ -46,6 +46,10 @@ export async function connectCloud(url: string, anonKey: string, email: string, 
   // Vérifie que la table de synchronisation existe.
   const check = await fetch(`${cfg.url}/rest/v1/records?select=id&limit=1`, { headers: headers({ ...cfg, ...tokens }) });
   if (!check.ok) throw new Error("Connexion réussie, mais la table « records » est introuvable. Exécutez le script SQL d'installation dans Supabase.");
+  // Seuls les comptes inscrits comme membres de la société lisent et écrivent les données (cloud mis à jour).
+  // Un cloud plus ancien, sans cette liste, répond 404 : il reste accepté comme avant.
+  const member = await fetch(`${cfg.url}/rest/v1/rpc/is_member`, { method: 'POST', headers: headers({ ...cfg, ...tokens }), body: '{}' });
+  if (member.ok && (await member.json()) === false) throw new Error("Ce compte cloud n'est pas autorisé à voir les données de la société. Demandez au responsable de l'inscrire comme membre (voir le guide du cloud).");
   // Compte super-admin créé sur cet appareil avant de le relier : si le cloud a déjà le sien, c'est celui du cloud
   // (en usage sur les autres appareils) qui est gardé. Le compte d'ici est oublié, il ne remplace rien.
   if (getMeta('localFirstInstall', false)) {
