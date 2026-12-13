@@ -1,11 +1,11 @@
 // Paramètres : société, apparence, cloud, sauvegardes, système.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { audit, useCan } from '../lib/auth';
 import { getMeta, requeueAll, save, setMeta, useMeta, useTable, type BaseRecord } from '../lib/db';
 import { boostDeadlineTime } from '../lib/boosts';
 import { BRAND_SWATCHES, DEFAULT_COMPANY, resizeImage, useCompany, type ThemeMode } from '../lib/settings';
 import { disconnectCloud, connectCloud, getCloud, syncNow, useSyncStatus, type SyncLogLine } from '../lib/sync';
-import { backupFolderName, backupKey, canPickFolder, canShareFile, pickBackupFolder, saveBackupFile, setBackupPassword, unlockBackupPassword, type SavedBackup, cloudBackup, cloudCopyBlocker, copyLooksIncomplete, dataStats, labelCount, statsText, downloadBackup, factoryReset, fetchCloudBackup, listCloudBackups, readBackup, restoreBackup } from '../lib/backup';
+import { backupFolderName, backupKey, canPickFolder, canShareFile, pickBackupFolder, saveBackupFile, setBackupPassword, unlockBackupPassword, type SavedBackup, cloudBackup, cloudCopyBlocker, copyLooksIncomplete, dataStats, labelCount, statsText, downloadBackup, factoryReset, fetchCloudBackup, listCloudBackups, newerThanBackup, readBackup, restoreBackup } from '../lib/backup';
 import { Help, Badge, Button, Confirm, Empty, Modal, PageHead, PasswordField, Req, SelectField, TextField, fmtDateTime, timeAgo, toast, useRoute, navigate , IconButton } from '../ui/kit';
 import { Icon } from '../ui/icons';
 import { CloudFields } from './Auth';
@@ -530,12 +530,16 @@ function RestoreFileModal({ onClose, onReady }: { onClose: () => void; onReady: 
 
 function RestoreConfirm({ pick, onClose }: { pick: { label: string; data: Record<string, BaseRecord[]> }; onClose: () => void }) {
   const [mode, setMode] = useState<'replace' | 'merge'>('replace');
+  // Opérations faites ici après la sauvegarde : montrées avant de restaurer, gardées par défaut.
+  const newer = useMemo(() => newerThanBackup(pick.data), [pick.data]);
+  const shown = newer.filter((o) => !o.trace);
+  const [keep, setKeep] = useState<'keep' | 'drop'>('keep');
   const counts = Object.entries(pick.data).map(([t, rows]) => `${rows.filter((r) => !r.deleted).length} ${t}`).join(', ');
   const there = dataStats(pick.data), here = dataStats();
   const small = here.total > 50 && there.total < here.total * 0.8;
   return (
     <Confirm title="Confirmer la restauration" danger confirmLabel="Restaurer" typeToConfirm="RESTAURER" onClose={onClose}
-      onConfirm={async () => { await restoreBackup(pick.data, mode, pick.label); toast('Restauration terminée'); }}
+      onConfirm={async () => { await restoreBackup(pick.data, mode, pick.label, { keepNewer: keep === 'keep' }); toast('Restauration terminée'); }}
       message={
         <div className="stack">
           <p>Vous allez restaurer {pick.label}.</p>
@@ -546,6 +550,20 @@ function RestoreConfirm({ pick, onClose }: { pick: { label: string; data: Record
             { value: 'replace', label: 'Remplacer : revenir exactement à la sauvegarde' },
             { value: 'merge', label: 'Fusionner : ajouter ce qui manque, garder le reste' },
           ]} />
+          {shown.length > 0 ? (
+            <div className="stack-s">
+              <p className="small"><strong>{shown.length} opération(s) ont été faites après cette sauvegarde</strong> (de la plus récente à la plus ancienne) :</p>
+              <ul className="list small" style={{ maxHeight: 220, overflow: 'auto' }}>{shown.slice(0, 100).map((o) => (
+                <li key={o.tbl + o.id} className="list-item"><span className="num muted" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(o.at)}</span><span className="list-item-main">{o.what} — {o.kind}</span><span className="muted">{o.by}</span></li>
+              ))}</ul>
+              {shown.length > 100 && <p className="small muted">+ {shown.length - 100} autre(s)…</p>}
+              <SelectField label="Ces opérations plus récentes" value={keep} onChange={(v) => setKeep(v as any)} options={[
+                { value: 'keep', label: 'Les garder (recommandé)' },
+                { value: 'drop', label: 'Les effacer : revenir exactement à la sauvegarde' },
+              ]} />
+              {keep === 'drop' && <p className="small" style={{ color: 'var(--danger)' }}><strong>Ces {shown.length} opération(s) seront perdues</strong> et devront être ressaisies.</p>}
+            </div>
+          ) : <p className="small muted">Aucune opération n’a été faite après cette sauvegarde.</p>}
           <p className="small">La restauration est envoyée à tous les appareils reliés au cloud.</p>
         </div>
       } />
