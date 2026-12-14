@@ -2,7 +2,7 @@
 // pour le tableau de bord et les rapports (période, heure, jour, mois, article, client, vendeur, livreur…).
 import { all, get } from './db';
 import { stockOf, variantCost, incomingOf, type Category, type Product, type Purchase, type Variant } from './catalog';
-import { choicePreCounted, choiceSaleAt, choiceValues, dispatchDiscount, returnScale, isPickupZone, isWalkIn, sellingLines, type Courier, type Order } from './orders';
+import { appliedDiscount, lineDiscount, returnDiscountGap, choicePreCounted, choiceSaleAt, choiceValues, dispatchDiscount, returnScale, isPickupZone, isWalkIn, sellingLines, type Courier, type Order } from './orders';
 import { dayOf, type CashMove, type FinanceCategory } from './money';
 import { purchaseTotalAr, purchasePaid, purchaseTotal } from './purchases';
 import { adjustKept, type Adjust } from './lots';
@@ -45,11 +45,14 @@ export function salesLedger(from?: string, to?: string): SaleLine[] {
     return { productId: l.lotProductId, categoryId: get<Product>('products', l.lotProductId)?.categoryId };
   };
   const adjOver = (a: Adjust): Over => ({ productId: a.productId, categoryId: get<Product>('products', a.productId)?.categoryId });
-  type Row = { variantId: string; qty: number; value: number; over?: Over };
-  /** Remise répartie au prorata des montants. */
-  const withDiscount = (lines: Row[], discount: number) => {
+  type Row = { variantId: string; qty: number; value: number; over?: Over; ld?: number };
+  /** Remise : celle de chaque article sur sa ligne, le reste (remise globale) au prorata des montants. */
+  const withDiscount = (lines0: Row[], discount: number) => {
+    const own = Math.min(discount, lines0.reduce((t, l) => t + (l.ld || 0), 0));
+    const lines = lines0.map((l) => ({ ...l, value: l.value - (own ? l.ld || 0 : 0) }));
+    const rest = discount - own;
     const total = lines.reduce((t, l) => t + l.value, 0);
-    return lines.map((l) => ({ ...l, value: l.value - (total ? (discount * l.value) / total : 0) }));
+    return lines.map(({ ld, ...l }) => ({ ...l, value: l.value - (total ? (rest * l.value) / total : 0) }));
   };
   for (const o of all<Order>('orders')) {
     const adj = o.adjusts || [];
@@ -59,12 +62,12 @@ export function salesLedger(from?: string, to?: string): SaleLine[] {
         ...o.lines.map((l) => ({ variantId: l.variantId, qty: l.qtyKept ?? l.qty, value: (l.qtyKept ?? l.qty) * l.unitPrice, over: lotOver(o, l) })),
         ...adj.map((a) => ({ variantId: '', qty: 0, value: adjustKept(a, o.lines, adj) * a.unit, over: adjOver(a) })),
       ];
-      for (const l of withDiscount(rows, o.discount || 0)) push(o, o.createdAt, 'sale', l.variantId, l.qty, l.value, l.over);
+      for (const l of withDiscount(rows, appliedDiscount(o))) push(o, o.createdAt, 'sale', l.variantId, l.qty, l.value, l.over);
       continue;
     }
     if (!o.dispatchedAt) continue;
     const nonChoice = withDiscount([
-      ...sellingLines(o).map((l) => ({ variantId: l.variantId, qty: l.qty, value: l.qty * l.unitPrice, over: lotOver(o, l) })),
+      ...sellingLines(o).map((l) => ({ variantId: l.variantId, qty: l.qty, value: l.qty * l.unitPrice, over: lotOver(o, l), ld: lineDiscount(l) })),
       ...adj.map((a) => ({ variantId: '', qty: 0, value: a.qty * a.unit, over: adjOver(a) })),
     ], dispatchDiscount(o));
     if (inR(o.dispatchedAt)) for (const l of nonChoice) push(o, o.dispatchedAt, 'sale', l.variantId, l.qty, l.value, l.over);
@@ -88,7 +91,9 @@ export function salesLedger(from?: string, to?: string): SaleLine[] {
         else if (l.qtyReturned) push(o, o.returnedAt, 'return', l.variantId, -l.qtyReturned, -l.qtyReturned * l.unitPrice * k, lotOver(o, l));
       }
       for (const a of adj) { const back = a.qty - adjustKept(a, o.lines, adj); if (back) push(o, o.returnedAt, 'return', '', 0, -back * a.unit * k, adjOver(a)); }
-      for (const rl of o.returnLines || []) push(o, o.returnedAt, 'return', rl.variantId, -rl.qty, -rl.qty * rl.unitPrice);
+      const gap = returnDiscountGap(o); // remise corrigée au retour sans article rendu
+      if (gap) push(o, o.returnedAt, 'return', '', 0, -gap);
+      for (const rl of o.returnLines || []) push(o, o.returnedAt, 'return', rl.variantId, -rl.qty, -(rl.qty * rl.unitPrice - (rl.discount || 0)));
     }
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));

@@ -4,7 +4,7 @@
 import { adjustKept } from './lots';
 import { all, get } from './db';
 import type { Category, Product, Variant } from './catalog';
-import { choicePreCounted, courierSplit, isPickupZone, isWalkIn, type Courier, type Order } from './orders';
+import { appliedDiscount, choicePreCounted, courierSplit, isPickupZone, isWalkIn, type Courier, type Order } from './orders';
 import { dayOf } from './money';
 
 export interface SynthCourier { id: string; name: string; count: number; fees: number; returns: number; pending: number; sans: number; avec: number }
@@ -46,12 +46,12 @@ function orderLines(o: Order) {
     ? [...o.lines.map((l) => ({ variantId: l.variantId, value: (l.qtyKept ?? (l.isChoice ? 0 : l.qty)) * l.unitPrice })),
       ...adj.map((a) => ({ variantId: a.refVariantId || '', value: adjustKept(a, o.lines, adj) * a.unit }))]
     : sansLines;
-  const spread = (lines: { variantId: string; value: number }[]) => {
+  const spread = (lines: { variantId: string; value: number }[], d: number) => {
     const t = lines.reduce((s, l) => s + l.value, 0);
-    const disc = Math.min(o.discount || 0, t);
+    const disc = Math.min(d, t);
     return lines.map((l) => ({ ...l, value: l.value - (t ? (disc * l.value) / t : 0) }));
   };
-  return { sans: spread(sansLines), avec: spread(avecLines), pending: !closed && o.status !== 'cancelled' };
+  return { sans: spread(sansLines, o.discount || 0), avec: spread(avecLines, closed ? appliedDiscount(o) : o.discount || 0), pending: !closed && o.status !== 'cancelled' };
 }
 
 export function daySynthesis(date: string): Synthesis {

@@ -9,7 +9,7 @@ import { useCan } from '../lib/auth';
 import { get, save, useTable } from '../lib/db';
 import { fmtAr, parseNum, parseAr } from '../lib/catalog';
 import {
-  choiceBlocking, choiceKept, cancelDeliveryToShop, defaultReturnDay, departureDays, returnAt, MAX_REPORTS, reportCount, choiceQty, courierSplit, fmtPhone, hasPendingChoice, orderLabel, recordReturn, remaining, PAY_METHODS,
+  choiceBlocking, choiceKept, cancelDeliveryToShop, defaultReturnDay, departureDays, returnAt, MAX_REPORTS, reportCount, choiceQty, courierSplit, fmtPhone, hasPendingChoice, orderLabel, recordReturn, remaining, withReturn, PAY_METHODS,
   type Courier, type Order, type Zone,
 } from '../lib/orders';
 import { ACCOUNTS, ACCOUNT_IDS, courierBalance, payDeferredFees, settleCourier, type AccountId, type CourierSettlement } from '../lib/money';
@@ -26,10 +26,10 @@ type FeeMode = 'retenue' | 'apart' | 'plustard';
 function simulate(o: Order, d: Decision, fee: number): Order {
   // Ligne en choix : ce que le vendeur a indiqué (choix du client) ; sinon livrée = tout gardé, refusée = tout rendu.
   const keep = (l: Order['lines'][number]) => d !== 'delivered' ? 0 : l.isChoice ? choiceKept(o, l) : l.qty;
-  const lines = o.lines.map((l) => ({ ...l, qtyKept: keep(l), qtyReturned: l.qty - keep(l) }));
+  // Remises : seules celles des articles gardés restent (remise globale répartie au prorata du prix).
   // Montants notés d'avance « encaissé par le livreur » : provisoires, remplacés par ce qui reste réellement à payer.
   const base = (o.payments || []).filter((p) => !(p.receivedBy === 'courier' && p.courierId === o.courierId));
-  const sim = { ...o, status: d, lines, feeCharged: fee, payments: base } as Order;
+  const sim = withReturn(o, Object.fromEntries(o.lines.map((l) => [l.id, keep(l)])), { status: d, feeCharged: fee, payments: base });
   const rest = remaining(sim);
   if (rest > 0) sim.payments = [...base, { id: 'sim', at: '', amount: rest, method: 'cash', receivedBy: 'courier', courierId: o.courierId }];
   return sim;
@@ -141,7 +141,7 @@ function CourierSheet({ courier, canSettle, only }: { courier: Courier; canSettl
       for (const r of on) {
         if (!r.open) continue;
         const kept = Object.fromEntries(r.o.lines.map((l) => [l.id, r.d !== 'delivered' ? 0 : l.isChoice ? choiceKept(r.o, l) : l.qty]));
-        const rest = remaining({ ...r.o, status: r.d, lines: r.o.lines.map((l) => ({ ...l, qtyKept: kept[l.id] })), feeCharged: r.fee, payments: (r.o.payments || []).filter((p) => !(p.receivedBy === 'courier' && p.courierId === r.o.courierId)) } as Order);
+        const rest = remaining(withReturn(r.o, kept, { status: r.d, feeCharged: r.fee, payments: (r.o.payments || []).filter((p) => !(p.receivedBy === 'courier' && p.courierId === r.o.courierId)) }));
         await recordReturn(r.o, { kept, feeCharged: r.fee, collected: rest > 0 ? [{ amount: rest, method: 'cash' }] : [], note: r.d === 'refused' ? 'Refusée (retour livreur)' : undefined }, at);
       }
       const label = mode === 'retenue' ? 'frais retenus par le livreur' : mode === 'apart' ? 'frais payés à part' : 'frais à payer plus tard (compte du livreur)';

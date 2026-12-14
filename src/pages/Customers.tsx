@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useCan } from '../lib/auth';
 import { all, get, save, useTable } from '../lib/db';
 import { fmtAr, fmtNum, matchQuery } from '../lib/catalog';
-import { customerIdFor, customerText, fmtPhone, keptTotal, normPhone, type Customer, type Order, type Zone } from '../lib/orders';
+import { appliedDiscount, customerIdFor, customerText, fmtPhone, keptTotal, normPhone, type Customer, type Order, type Zone } from '../lib/orders';
 import { itemsText, WAIT, type Prospect } from '../lib/prospects';
 import { Badge, Button, Empty, Modal, PageHead, SelectField, TextField, navigate, toast, useRoute, useKeep } from '../ui/kit';
 import { ListDates, applyDates, defaultPeriod, type ListOrder, type Period } from '../ui/period';
@@ -16,7 +16,7 @@ function stats(c: Customer, orders: Order[]) {
   const done = mine.filter((o) => ['delivered', 'partial'].includes(o.status));
   const refused = mine.filter((o) => o.status === 'refused').length;
   const finished = done.length + refused;
-  return { mine, count: mine.length, spent: done.reduce((s, o) => s + keptTotal(o) - (o.credit || 0) - (o.discount || 0), 0), refused, refusalRate: finished ? refused / finished : 0, last: mine.map((o) => o.createdAt).sort().pop() };
+  return { mine, count: mine.length, spent: done.reduce((s, o) => s + keptTotal(o) - (o.credit || 0) - appliedDiscount(o), 0), refused, refusalRate: finished ? refused / finished : 0, last: mine.map((o) => o.createdAt).sort().pop() };
 }
 
 export function CustomersPage() {

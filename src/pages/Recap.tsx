@@ -6,7 +6,7 @@ import { useTable } from '../lib/db';
 import { fmtAr, fmtNum, variantLabel, type Product, type Variant } from '../lib/catalog';
 import { salesLedger } from '../lib/analytics';
 import { useCompany } from '../lib/settings';
-import { fmtPhone, normPhone, orderLabel, ORDER_STATUS, PAY_METHODS, keptTotal, type Order, type Zone } from '../lib/orders';
+import { appliedDiscount, fmtPhone, normPhone, orderLabel, ORDER_STATUS, PAY_METHODS, keptTotal, type Order, type Zone } from '../lib/orders';
 import { ACCOUNTS, MOVE_TYPES, addDays, mondayOf, report, today, type AccountId, type Report } from '../lib/money';
 import { dayText, daySections, longDate, sectionsDoc, totals, weekDays, weekSections, weekText, type Section } from '../lib/recap';
 import { get } from '../lib/db';
@@ -92,7 +92,7 @@ function DayTables({ r }: { r: Report }) {
             <thead><tr><th>Vente</th><th>Heure</th><th className="t-num">Articles</th><th>Paiement</th><th className="t-num">Montant</th></tr></thead>
             <tbody>{r.walkIns.map((o) => (
               <tr key={o.id}><td><a href={`#/commandes/${o.id}`}>{o.number}</a> <span className="muted small">{o.internal ? `Vente interne · ${o.employeeName || '?'}` : o.name || ''}</span></td><td>{new Date(o.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</td>
-                <td className="t-num">{o.lines.reduce((s, l) => s + (l.qtyKept ?? l.qty), 0)}</td><td>{[...new Set(o.payments.map((p) => PAY_METHODS[p.method]))].join(' + ') || 'non payé'}</td><td className="t-num">{fmtAr(keptTotal(o) - (o.discount || 0))}</td></tr>
+                <td className="t-num">{o.lines.reduce((s, l) => s + (l.qtyKept ?? l.qty), 0)}</td><td>{[...new Set(o.payments.map((p) => PAY_METHODS[p.method]))].join(' + ') || 'non payé'}</td><td className="t-num">{fmtAr(keptTotal(o) - appliedDiscount(o))}</td></tr>
             ))}</tbody>
           </table></div>
         )}

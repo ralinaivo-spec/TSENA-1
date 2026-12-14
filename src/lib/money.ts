@@ -5,7 +5,7 @@ import { audit, currentUser, type User } from './auth';
 import { assertOpenAt } from './closed';
 import { variantCost, type Variant } from './catalog';
 import { adjustsKeptTotal, adjustsTotal } from './lots';
-import { choicePreCounted, choiceSaleAt, choiceValues, dispatchDiscount, returnScale, courierSplit, isPickupZone, isWalkIn, itemsTotal, keptTotal, recordReturn, remaining, returnAt as returnAtImport, sellingLines, type Courier, type Order, type PayMethod } from './orders';
+import { appliedDiscount, returnDiscountGap, choicePreCounted, choiceSaleAt, choiceValues, dispatchDiscount, returnScale, courierSplit, isPickupZone, isWalkIn, itemsTotal, keptTotal, recordReturn, remaining, returnAt as returnAtImport, sellingLines, type Courier, type Order, type PayMethod } from './orders';
 
 // ---------- Comptes ----------
 export type AccountId = PayMethod | 'bank';
@@ -460,7 +460,7 @@ export function report(from: string, to: string): Report {
   };
   for (const o of all<Order>('orders')) {
     if (isWalkIn(o)) {
-      if (o.status !== 'cancelled' && inR(o.createdAt)) { addSale(o, keptTotal(o) - (o.discount || 0), o.lines.reduce((t, l) => t + (l.qtyKept ?? l.qty) * costOf(l.variantId), 0), true); s.walkIns.push(o); }
+      if (o.status !== 'cancelled' && inR(o.createdAt)) { addSale(o, keptTotal(o) - appliedDiscount(o), o.lines.reduce((t, l) => t + (l.qtyKept ?? l.qty) * costOf(l.variantId), 0), true); s.walkIns.push(o); }
       continue;
     }
     if (!o.dispatchedAt) continue;
@@ -488,7 +488,8 @@ export function report(from: string, to: string): Report {
           else { const r = l.qtyReturned ?? 0; ret += r * l.unitPrice * kRet; retCost += r * costOf(l.variantId); }
         }
         ret += (adjustsTotal(o) - adjustsKeptTotal(o)) * kRet; // lot devenu incomplet : prix normal pour ce qui est gardé
-        for (const rl of o.returnLines || []) { ret += rl.qty * rl.unitPrice; retCost += rl.qty * costOf(rl.variantId); }
+        ret += returnDiscountGap(o); // remise corrigée au retour sans article rendu
+        for (const rl of o.returnLines || []) { ret += rl.qty * rl.unitPrice - (rl.discount || 0); retCost += rl.qty * costOf(rl.variantId); }
         if (o.credit && !(o.returnLines || []).length) ret += o.credit;
         s.courierFees += o.feeCharged ?? 0;
       }

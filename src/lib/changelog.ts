@@ -2,6 +2,11 @@
 // La plus récente en premier. `date` : AAAA-MM-JJ.
 export interface Release { date: string; items: string[] }
 export const CHANGELOG: Release[] = [
+  { date: '2026-12-14', items: [
+    'Remise par article : dans une commande, chaque article peut avoir sa propre remise (en Ar ou en %), en plus de la remise globale.',
+    'Retour du livreur, échange, livraison en partie : seules les remises des articles gardés s’appliquent. Une remise globale est répartie au prorata du prix des articles ; la part des articles renvoyés est retirée (ex. PA22 35 000 + PA20 40 000, remise 10 000 : le client garde PA22 → 35 000 − 4 667, et non plus 35 000 − 10 000). Le détail est affiché article par article.',
+    'Retour du livreur : la remise de chaque article gardé peut être corrigée avant de confirmer (ex. 5 000 par article → 30 000), avec un motif facultatif noté dans l’historique de la commande et le journal. Caisse du jour, versements, rapports et ce que le livreur encaisse suivent. Les commandes déjà terminées ne changent pas.',
+  ] },
   { date: '2026-12-09', items: [
     'Commande avec remise refusée, annulée ou rendue : le retour retire le prix remisé (ex. 20 000 − remise 4 000 → retour de 16 000, plus 20 000). Retour partiel : la remise reste sur ce qui est gardé. Corrigé aussi pour les commandes passées (Caisse du jour, rapports, récap).',
     'Commande remisée dont tous les articles sont « en choix » : la vente compte aussi au prix remisé (avant : prix normal ; ex. 2 en choix à 20 000, remise 4 000, 1 gardé → 16 000). Partout : Caisse du jour, récapitulatifs, rapports, bénéfice.',

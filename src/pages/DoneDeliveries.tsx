@@ -2,7 +2,7 @@
 // par période et par livreur, pour vérifier après un retour livreur sans changer d'écran.
 import { useTable } from '../lib/db';
 import { fmtAr, matchQuery } from '../lib/catalog';
-import { courierSplit, isPickupZone, isWalkIn, keptTotal, orderLabel, type Courier, type Order, type Zone } from '../lib/orders';
+import { appliedDiscount, courierSplit, isPickupZone, isWalkIn, keptTotal, orderLabel, type Courier, type Order, type Zone } from '../lib/orders';
 import { Badge, Empty, FilterSelect, TextField, navigate, useKeep } from '../ui/kit';
 import { PeriodPicker, defaultPeriod, inPeriod, type Period } from '../ui/period';
 import { useMyScope } from '../lib/scope';
@@ -41,7 +41,7 @@ export function DoneDeliveries() {
 
   const rows = list.map((o) => {
     const x = courierSplit(o);
-    const items = o.status === 'refused' ? 0 : Math.max(0, keptTotal(o) - (o.discount || 0));
+    const items = o.status === 'refused' ? 0 : Math.max(0, keptTotal(o) - appliedDiscount(o));
     return { o, x, items };
   });
   const tot = rows.reduce((t, r) => ({ items: t.items + r.items, fee: t.fee + r.x.fee, got: t.got + r.x.clientPays, net: t.net + r.x.net }), { items: 0, fee: 0, got: 0, net: 0 });
