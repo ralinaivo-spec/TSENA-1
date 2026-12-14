@@ -5,7 +5,7 @@ import { get } from '../db';
 import { fmtAr, fmtNum, variantLabel, type Category, type Product, type Variant } from '../catalog';
 import { variantPage } from '../scope';
 import {
-  CHANNELS, courierSplit, exchangeBalance, fmtPhone, isPickupZone, isWalkIn, itemsTotal, keptTotal, orderTotal, PAY_METHODS, paidTotal, remaining, sellingLines,
+  appliedDiscount, CHANNELS, courierSplit, exchangeBalance, fmtPhone, isPickupZone, isWalkIn, itemsTotal, keptTotal, orderTotal, PAY_METHODS, paidTotal, remaining, sellingLines,
   type Courier, type Order, type Zone,
 } from '../orders';
 import type { Company } from '../settings';
@@ -212,7 +212,7 @@ export function ticketDoc(o: Order, company: Company, opts: { cashGiven?: number
   const fee = closed ? (o.feeCharged ?? o.deliveryFee) : o.deliveryFee;
   const lineCount = o.lines.filter((l) => (closed ? (l.qtyKept ?? 0) : l.isChoice ? 0 : l.qty) > 0).length + (o.adjusts || []).length + (o.returnLines || []).length;
   if (lineCount > 1) b.push(P(`${fmtNum(count)} article(s)`, ar(items))); // un seul article : son montant est déjà juste au-dessus
-  if (o.discount) b.push(P('Remise', '- ' + ar(o.discount)));
+  { const d = closed ? appliedDiscount(o) : o.discount; if (d) b.push(P('Remise', '- ' + ar(d))); }
   if (o.credit) b.push(P('Articles repris', '- ' + ar(o.credit)));
   if (fee) b.push(P('Frais de livraison', ar(fee)));
   const due = o.kind === 'exchange' ? exchangeBalance(o) : orderTotal(o);

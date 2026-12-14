@@ -9,7 +9,7 @@ import { fmtAr, fmtNum, nextNumber, parseNum, productVariants, useCatalog, varia
 import {
   paymentDateError, shopPaid, courierProvisional, mergeDeliveryExchange, repairExchangeFees, orderDay, defaultOrderDate, setOrderDate, canUndoReturn, undoReturn, orderedTotal, choiceGiven, choiceKept, saveChoice, defaultReturnDay, returnAt, addPayment, availableOf, backToPrepare, cancelOrder, cancelDeliveryToShop, MAX_REPORTS, reportCount, canPostpone, postponeOrder, cancelAfterReports, CHANNELS, completeAtShop, confirmOrder, dispatchOrder, exchangeBalance, findCustomer, fmtPhone,
   canReassign, canRestoreCancelled, restoreCancelled, statusBeforeCancel, customerIdFor, choiceQty, hasPendingChoice, needsSettlement, reassignCourier, isOutsideHours, isPickupZone, isWalkIn, orderLabel, handOverAtShop, itemsTotal, keptTotal, linePrice, markReady, normPhone, ORDER_STATUS, orderTotal, paidTotal, PAY_METHODS, recordReturn, remaining,
-  priceOrder, removeLine, reservedIndex, totalQty, useWholesale, editPayment, courierSplit, withLineWholesale, discountAr, stockShortages,
+  priceOrder, removeLine, reservedIndex, totalQty, useWholesale, editPayment, courierSplit, withLineWholesale, discountAr, stockShortages, appliedDiscount, globalDiscount, lineDiscount, lineDiscounts, linesDiscount, shareDiscounts, withReturn,
   type Courier, type Customer, type Order, type OrderLine, type OrderStatus, type PayMethod, type Payment, type Zone, orderText, customerText, findCustomerBy,
 } from '../lib/orders';
 import { useCompany } from '../lib/settings';
@@ -253,7 +253,7 @@ export function CustomerSearch({ onPick }: { onPick: (c: Customer) => void }) {
 // ---------- Saisie d'une commande ----------
 /** Données reprises d'un client à suivre au moment de le transformer en commande. */
 export interface OrderPrefill { phone?: string; name?: string; facebook?: string; zoneId?: string; place?: string; lines?: { variantId: string; qty: number }[]; notes?: string; prepay?: { amount: number; method: PayMethod; ref?: string } }
-export function OrderForm({ order, exchangeOf, onClose, onSaved, prefill: pre }: { order?: Order; exchangeOf?: { parent: Order; returnLines: { variantId: string; qty: number; unitPrice: number }[] }; onClose: () => void; onSaved?: (o: Order) => void; prefill?: OrderPrefill }) {
+export function OrderForm({ order, exchangeOf, onClose, onSaved, prefill: pre }: { order?: Order; exchangeOf?: { parent: Order; returnLines: { variantId: string; qty: number; unitPrice: number; discount?: number }[] }; onClose: () => void; onSaved?: (o: Order) => void; prefill?: OrderPrefill }) {
   const company = useCompany();
   const zones = useTable<Zone>('zones').filter((z) => z.active !== false).sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name));
   useCatalog();
@@ -274,8 +274,10 @@ export function OrderForm({ order, exchangeOf, onClose, onSaved, prefill: pre }:
   const ymdL = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const [orderDateYmd, setOrderDateYmd] = useState(() => ymdL(defaultOrderDate(new Date(bizNow()), company)));
   const [lines, setLines] = useState<OrderLine[]>(order?.lines ? withLineWholesale(order.lines) : (pre?.lines ?? []).map((l) => ({ id: newId(), variantId: l.variantId, qty: l.qty, unitPrice: linePrice(l.variantId, false) })));
-  const [discount, setDiscount] = useState(order?.discountPct ? String(order.discountPct) : order?.discount ? String(order.discount) : '');
+  // Remise globale (la remise totale enregistrée comprend aussi les remises par article).
+  const [discount, setDiscount] = useState(order?.discountPct ? String(order.discountPct) : order && globalDiscount(order) ? String(globalDiscount(order)) : '');
   const [discUnit, setDiscUnit] = useState<'ar' | 'pct'>(order?.discountPct ? 'pct' : 'ar');
+  const [lineUnit, setLineUnit] = useState<Record<string, 'ar' | 'pct'>>(() => Object.fromEntries((order?.lines || []).filter((l) => l.discountPct != null).map((l) => [l.id, 'pct' as const])));
   const [notes, setNotes] = useState(order?.notes ?? pre?.notes ?? '');
   // Paiements déjà reçus à la création (plusieurs possibles : espèces + MVola…).
   const [pays, setPays] = useState<{ amount: string; method: PayMethod; ref: string }[]>([{ amount: pre?.prepay?.amount ? String(pre.prepay.amount) : '', method: pre?.prepay?.method ?? 'mvola', ref: pre?.prepay?.ref ?? '' }]);
@@ -288,13 +290,21 @@ export function OrderForm({ order, exchangeOf, onClose, onSaved, prefill: pre }:
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const known = useMemo(() => findCustomer(phone), [phone]);
-  const { lines: priced, adjusts } = priceOrder(lines);
+  const { lines: priced0, adjusts } = priceOrder(lines);
+  // Remise par article : en Ar ou en % du montant de la ligne (jamais plus que la ligne, pas sur un article « en choix »).
+  const priced = priced0.map((l) => {
+    if (l.isChoice || (!l.discount && !l.discountPct)) return l.discount || l.discountPct ? { ...l, discount: undefined, discountPct: undefined } : l;
+    const d = Math.min(l.qty * l.unitPrice, l.discountPct ? discountAr(l.discountPct, 'pct', l.qty * l.unitPrice) : l.discount || 0);
+    return { ...l, discount: d || undefined };
+  });
   const itemsAr = itemsTotal({ lines: priced, adjusts });
-  const discAr = discountAr(discount, discUnit, itemsAr);
+  const linesAr = linesDiscount({ lines: priced });
+  const globalAr = discountAr(discount, discUnit, Math.max(0, itemsAr - linesAr));
+  const discAr = globalAr + linesAr;
   const short = stockShortages(priced, order?.id);
   const shortOf = (vid: string) => short.find((x) => x.variantId === vid);
   const reservedNow = useMemo(() => reservedIndex(order?.id), [order?.id, priced.length]);
-  const draft = { lines: priced, adjusts, discount: discAr, deliveryFee: parseNum(fee) || 0, payments: [], status: 'new', kind: exchangeOf ? 'exchange' : 'order', credit: exchangeOf ? exchangeOf.returnLines.reduce((s, r) => s + r.qty * r.unitPrice, 0) : 0 } as unknown as Order;
+  const draft = { lines: priced, adjusts, discount: discAr, deliveryFee: parseNum(fee) || 0, payments: [], status: 'new', kind: exchangeOf ? 'exchange' : 'order', credit: exchangeOf ? exchangeOf.returnLines.reduce((s, r) => s + r.qty * r.unitPrice - (r.discount || 0), 0) : 0 } as unknown as Order;
   const total = exchangeOf ? exchangeBalance(draft) : orderTotal(draft);
 
   function onPhone(v: string) {
@@ -423,6 +433,17 @@ export function OrderForm({ order, exchangeOf, onClose, onSaved, prefill: pre }:
                           <label><input type="checkbox" checked={!!l.wholesale} onChange={(e) => setLine(l.id, { wholesale: e.target.checked, priceManual: false })} /> Prix de gros</label>
                           <label><input type="checkbox" checked={!!l.isChoice} onChange={(e) => setLine(l.id, { isChoice: e.target.checked })} /> Envoyé en choix</label>
                         </div>}
+                        {!l.isChoice && <div className="line-opts line-disc">
+                          <label className="small">Remise sur cet article
+                            <span className="input-with-unit" style={{ display: 'inline-flex', marginLeft: 6 }}>
+                              <input className="cell-input" style={{ width: 90 }} inputMode="decimal" aria-label={`Remise sur ${p?.code ?? 'cet article'}`} placeholder="0"
+                                value={lines.find((x) => x.id === l.id)?.discountPct != null ? String(lines.find((x) => x.id === l.id)!.discountPct) : lines.find((x) => x.id === l.id)?.discount ? String(lines.find((x) => x.id === l.id)!.discount) : ''}
+                                onChange={(e) => { const n = Number(e.target.value.replace(/[^\d.,]/g, '').replace(',', '.')) || 0; const pct = lineUnit[l.id] === 'pct'; setLine(l.id, pct ? { discountPct: n || undefined, discount: undefined } : { discount: Math.round(n) || undefined, discountPct: undefined }); }} />
+                              <select aria-label="Unité de la remise de l’article" value={lineUnit[l.id] ?? (l.discountPct != null ? 'pct' : 'ar')} onChange={(e) => { setLineUnit({ ...lineUnit, [l.id]: e.target.value as 'ar' | 'pct' }); setLine(l.id, { discount: undefined, discountPct: undefined }); }}><option value="ar">Ar</option><option value="pct">%</option></select>
+                            </span>
+                          </label>
+                          {l.discount ? <span className="small muted"> = − {fmtAr(l.discount)} → {fmtAr(l.qty * l.unitPrice - l.discount)}</span> : null}
+                        </div>}
                       </td>
                       <td data-label="Qté">{l.lotKey ? <span className="num">{l.qty}</span> : <input className="cell-input" inputMode="numeric" aria-label="Quantité" value={l.qty || ''} onChange={(e) => setLine(l.id, { qty: parseNum(e.target.value) || 0 })} />}</td>
                       <td data-label="Prix (Ar)">{l.lotKey ? <span className="num">{fmtAr(l.unitPrice)}</span> : <input className="cell-input" inputMode="numeric" aria-label="Prix" value={l.unitPrice || ''} onChange={(e) => setLine(l.id, { unitPrice: parseNum(e.target.value) || 0, priceManual: true })} />}</td>
@@ -439,7 +460,7 @@ export function OrderForm({ order, exchangeOf, onClose, onSaved, prefill: pre }:
         {short.length > 0 && <div className="notice notice-danger"><Icon name="alert" /><span>Stock insuffisant pour {short.length} article(s) : diminuez la quantité ou choisissez un autre article.</span></div>}
 
         <div className="grid-2">
-          <DiscountField value={discount} unit={discUnit} onChange={setDiscount} onUnit={setDiscUnit} amount={discAr} />
+          <DiscountField label={linesAr ? 'Remise globale (en plus des remises par article)' : 'Remise globale'} value={discount} unit={discUnit} onChange={setDiscount} onUnit={setDiscUnit} amount={globalAr} />
           <TextField label="Date de livraison souhaitée" type="date" value={wantedDate} onChange={setWantedDate} />
         </div>
         {!order && <TextField label="Date de commande" type="date" value={orderDateYmd} onChange={setOrderDateYmd}
@@ -470,7 +491,8 @@ export function OrderForm({ order, exchangeOf, onClose, onSaved, prefill: pre }:
 
         <div className="summary-box">
           <div><span>Articles</span><strong className="num">{fmtAr(itemsTotal(draft))}</strong></div>
-          {draft.discount > 0 && <div><span>Remise{discUnit === 'pct' ? ` (${discount} %)` : ''}</span><strong className="num">− {fmtAr(draft.discount)}</strong></div>}
+          {linesAr > 0 && <div><span>Remises par article</span><strong className="num">− {fmtAr(linesAr)}</strong></div>}
+          {globalAr > 0 && <div><span>Remise globale{discUnit === 'pct' ? ` (${discount} %)` : ''}</span><strong className="num">− {fmtAr(globalAr)}</strong></div>}
           {exchangeOf && <div><span>Articles repris</span><strong className="num">− {fmtAr(draft.credit)}</strong></div>}
           <div><span>Frais de livraison</span><strong className="num">{fmtAr(draft.deliveryFee)}</strong></div>
           <div className="summary-total"><span>{exchangeOf ? (total >= 0 ? 'Le client paie' : 'À rendre au client') : 'Total à payer'}</span><strong className="num">{fmtAr(Math.abs(total))}</strong></div>
@@ -644,6 +666,9 @@ function OrderDetail({ id }: { id: string }) {
   const zone = get<Zone>('zones', o.zoneId || '');
   const courier = couriers.find((c) => c.id === o.courierId);
   const closed = ['delivered', 'partial', 'refused'].includes(o.status);
+  // Remise ligne par ligne : remise de l'article + part de la remise globale (après le retour : articles gardés seulement).
+  const showLd = (o.discount || 0) > 0 || (o.returnLines || []).some((r) => r.discount);
+  const ldMap = showLd ? lineDiscounts(o) : {};
   const due = o.kind === 'exchange' ? exchangeBalance(o) : orderTotal(o);
   const rest = due - paidTotal(o);
   const parent = o.parentId ? orders.find((x) => x.id === o.parentId) : undefined;
@@ -705,24 +730,26 @@ function OrderDetail({ id }: { id: string }) {
       <div className="card card-flush">
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Article</th><th className="t-num">Qté</th>{closed && <th className="t-num">Gardé</th>}<th className="t-num">Prix</th><th className="t-num">Montant</th></tr></thead>
+            <thead><tr><th>Article</th><th className="t-num">Qté</th>{closed && <th className="t-num">Gardé</th>}<th className="t-num">Prix</th>{showLd && <th className="t-num">Remise</th>}<th className="t-num">Montant</th></tr></thead>
             <tbody>
               {o.lines.map((l) => {
                 const v = get<Variant>('variants', l.variantId); const p = v && get<Product>('products', v.productId);
                 const q = closed ? (l.qtyKept ?? 0) : l.isChoice ? 0 : l.qty;
+                const ld = q ? ldMap[l.id] ?? 0 : 0;
                 return (
                   <tr key={l.id}>
                     <td><div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><Thumb src={photoOf(v)} size={56} zoom alt={p?.name} /><div><strong>{p?.name}</strong><div className="small muted">{p?.code} · {variantLabel(v)}{l.isChoice ? ' · en choix' : ''}</div><LotTag l={l} /></div></div></td>
                     <td className="t-num num">{l.qty}</td>
                     {closed && <td className={`t-num num ${(l.qtyKept ?? 0) < l.qty && !l.isChoice ? 'neg' : ''}`}>{l.qtyKept ?? 0}</td>}
                     <td className="t-num">{fmtAr(l.unitPrice)}</td>
-                    <td className="t-num">{q ? fmtAr(q * l.unitPrice) : '—'}</td>
+                    {showLd && <td className="t-num">{ld ? `− ${fmtAr(ld)}` : '—'}</td>}
+                    <td className="t-num">{q ? fmtAr(q * l.unitPrice - ld) : '—'}</td>
                   </tr>
                 );
               })}
               {(o.returnLines || []).map((r, i) => {
                 const v = get<Variant>('variants', r.variantId); const p = v && get<Product>('products', v.productId);
-                return <tr key={'r' + i}><td><span className="small">↩ Repris : <strong>{p?.name}</strong> {variantLabel(v)}</span></td><td className="t-num num">{r.qty}</td>{closed && <td></td>}<td className="t-num">{fmtAr(r.unitPrice)}</td><td className="t-num">− {fmtAr(r.qty * r.unitPrice)}</td></tr>;
+                return <tr key={'r' + i}><td><span className="small">↩ Repris : <strong>{p?.name}</strong> {variantLabel(v)}</span></td><td className="t-num num">{r.qty}</td>{closed && <td></td>}<td className="t-num">{fmtAr(r.unitPrice)}</td>{showLd && <td className="t-num">{r.discount ? `− ${fmtAr(r.discount)}` : '—'}</td>}<td className="t-num">− {fmtAr(r.qty * r.unitPrice - (r.discount || 0))}</td></tr>;
               })}
             </tbody>
           </table>
@@ -733,7 +760,8 @@ function OrderDetail({ id }: { id: string }) {
             <div><span>Articles{!closed && ch.length ? (o.choiceNote ? ' (avec le choix indiqué)' : '') : ''}</span><strong className="num">{fmtAr(closed ? keptTotal(o) : itemsTotal(o) + chosen)}</strong></div>
             {!closed && ch.length > 0 && !o.choiceNote && <div className="small muted"><span>Articles en choix : pas encore comptés (en attente du choix du client)</span></div>}
           </>; })()}
-          {o.discount > 0 && <div><span>Remise</span><strong className="num">− {fmtAr(o.discount)}</strong></div>}
+          {appliedDiscount(o) > 0 && <div><span>Remise{showLd ? ' (détail par article ci-dessus)' : ''}</span><strong className="num">− {fmtAr(appliedDiscount(o))}</strong></div>}
+          {closed && o.returnDiscounts && appliedDiscount(o) !== (o.discount || 0) && <div className="small muted"><span>Remise prévue à la commande : {fmtAr(o.discount || 0)} — seules les remises des articles gardés restent</span></div>}
           {o.credit ? <div><span>Articles repris</span><strong className="num">− {fmtAr(o.credit)}</strong></div> : null}
           <div><span>Frais de livraison{closed && o.feeCharged !== o.deliveryFee ? ` (prévu ${fmtAr(o.deliveryFee)})` : ''}</span><strong className="num">{fmtAr(closed ? o.feeCharged ?? 0 : o.deliveryFee)}</strong></div>
           <div className="summary-total"><span>{o.kind === 'exchange' && due < 0 ? 'À rendre au client' : 'Total'}</span><strong className="num">{fmtAr(Math.abs(due))}</strong></div>
@@ -841,7 +869,16 @@ export function ReturnModal({ order: o, onClose }: { order: Order; onClose: () =
   const [fee, setFee] = useState<string | null>(null);
   const refusedAll = !anyKept && !(o.kind === 'exchange' && !o.lines.length);
   const feeVal = refusedAll ? 0 : fee == null ? o.deliveryFee : parseNum(fee) ?? 0;
-  const sim = { ...o, status: 'delivered', lines: o.lines.map((l) => ({ ...l, qtyKept: keptNum[l.id] })), feeCharged: feeVal } as Order;
+  // Remises : seules celles des articles gardés restent ; la remise globale est répartie au prorata du prix.
+  // Chaque remise d'article gardé peut être corrigée ici avant de confirmer (motif facultatif, noté dans l'historique).
+  const autoDisc = shareDiscounts(o, (l) => keptNum[l.id] ?? 0);
+  const [discEdit, setDiscEdit] = useState<Record<string, string>>({});
+  const [discReason, setDiscReason] = useState('');
+  const discGiven = Object.fromEntries(o.lines.map((l) => [l.id, discEdit[l.id] != null && discEdit[l.id].trim() !== '' ? parseAr(discEdit[l.id]) ?? 0 : autoDisc[l.id] ?? 0]));
+  const sim = withReturn(o, keptNum, { feeCharged: feeVal }, discGiven);
+  const discFixed = o.lines.some((l) => (keptNum[l.id] ?? 0) > 0 && (sim.returnDiscounts![l.id] ?? 0) !== (autoDisc[l.id] ?? 0));
+  const anyDisc = (o.discount || 0) > 0 || discFixed || o.lines.some((l) => discEdit[l.id] != null);
+  const discTooBig = o.lines.find((l) => discEdit[l.id] != null && (parseAr(discEdit[l.id]) ?? 0) > (keptNum[l.id] ?? 0) * l.unitPrice);
   // Ce qui a été payé à la boutique (acompte) est déduit ; un montant noté d'avance « encaissé par le livreur » est provisoire.
   const prov = courierProvisional(o);
   const provSum = prov.reduce((t, p) => t + p.amount, 0);
@@ -867,9 +904,9 @@ export function ReturnModal({ order: o, onClose }: { order: Order; onClose: () =
   const toSettle = !!o.courierId && !isPickupZone(o.zoneId);
   return (
     <Modal title={hasChoice ? `Préciser le choix du client — ${o.number}` : `Retour du livreur — ${o.number}`} onClose={onClose} wide
-      footer={<><Button variant="ghost" onClick={onClose}>Annuler</Button><Button busy={busy} disabled={choiceMissing.length > 0 || !!dayError} onClick={async () => {
+      footer={<><Button variant="ghost" onClick={onClose}>Annuler</Button><Button busy={busy} disabled={choiceMissing.length > 0 || !!dayError || !!discTooBig} onClick={async () => {
         setBusy(true);
-        try { await recordReturn(o, { kept: keptNum, feeCharged: feeVal, collected: refusedAll ? [] : [{ amount: amountVal, method, ref: ref.trim() || undefined }], note: note.trim() || undefined }, returnAt(retDay, [o])); }
+        try { await recordReturn(o, { kept: keptNum, feeCharged: feeVal, collected: refusedAll ? [] : [{ amount: amountVal, method, ref: ref.trim() || undefined }], note: note.trim() || undefined, discounts: sim.returnDiscounts, discountReason: discReason.trim() || undefined }, returnAt(retDay, [o])); }
         catch (e: any) { toast(e.message, 'error'); setBusy(false); return; }
         toast(refusedAll ? 'Commande refusée : 0 Ar, rien à régler avec le livreur' : toSettle ? 'Retour confirmé : la commande passe dans « À régler (livreur) »' : 'Retour enregistré'); setBusy(false); onClose();
       }}>{choiceMissing.length ? `Indiquez le choix (${choiceMissing.length} ligne(s))` : 'Confirmer le retour'}</Button></>}>
@@ -890,16 +927,24 @@ export function ReturnModal({ order: o, onClose }: { order: Order; onClose: () =
           onClose={() => setToShop(false)} onConfirm={async () => { await cancelDeliveryToShop(o); toast('Livraison annulée : la commande attend le client en boutique'); onClose(); }} />}
         <div className="table-wrap">
           <table className="table lines-table return-lines">
-            <thead><tr><th>Article</th><th className="t-num">Parti</th><th style={{ width: 110 }}>Gardé par le client</th><th className="t-num">Revient en stock</th></tr></thead>
+            <thead><tr><th>Article</th><th className="t-num">Parti</th><th style={{ width: 110 }}>Gardé par le client</th><th className="t-num">Revient en stock</th>{anyDisc && <><th style={{ width: 120 }}>Remise (Ar)</th><th className="t-num">À payer</th></>}</tr></thead>
             <tbody>
               {o.lines.map((l) => {
                 const v = get<Variant>('variants', l.variantId); const p = v && get<Product>('products', v.productId);
+                const k = keptNum[l.id] ?? 0;
+                const d = sim.returnDiscounts![l.id] ?? 0;
+                const own = lineDiscount(l);
                 return (
                   <tr key={l.id} className={l.isChoice ? 'is-choice' : ''}>
-                    <td><div className="row" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'center' }}><Thumb src={photoOf(v)} size={64} zoom alt={p?.name} /><div><strong>{p?.code}</strong> {variantLabel(v)} {l.isChoice && <Badge tone="warn">choix</Badge>}<div className="small muted">{fmtAr(l.unitPrice)}</div><LotTag l={l} /></div></div></td>
+                    <td><div className="row" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'center' }}><Thumb src={photoOf(v)} size={64} zoom alt={p?.name} /><div><strong>{p?.code}</strong> {variantLabel(v)} {l.isChoice && <Badge tone="warn">choix</Badge>}<div className="small muted">{fmtAr(l.unitPrice)}{own ? ` · remise de l’article ${fmtAr(own)}` : ''}</div><LotTag l={l} /></div></div></td>
                     <td className="t-num num" data-label="Parti">{l.qty}</td>
                     <td data-label="Gardé par le client"><input className="cell-input" inputMode="numeric" aria-label="Gardé" placeholder={l.isChoice ? 'à préciser' : ''} aria-invalid={l.isChoice && (kept[l.id] ?? '').trim() === ''} value={kept[l.id]} onChange={(e) => setKept({ ...kept, [l.id]: e.target.value })} /></td>
                     <td className="t-num num" data-label="Revient en stock">{l.qty - keptNum[l.id]}</td>
+                    {anyDisc && <>
+                      <td data-label="Remise (Ar)">{k > 0 ? <><input className="cell-input num-input" inputMode="numeric" aria-label={`Remise ${v?.sku ?? p?.code ?? ''}`} aria-invalid={discTooBig?.id === l.id} value={discEdit[l.id] ?? String(autoDisc[l.id] ?? 0)} onChange={(e) => setDiscEdit({ ...discEdit, [l.id]: e.target.value })} />
+                        {d !== (autoDisc[l.id] ?? 0) && <div className="small muted">calculé : {fmtAr(autoDisc[l.id] ?? 0)}</div>}</> : <span className="small muted">{(o.discount || 0) > 0 ? 'rendu : plus de remise' : '—'}</span>}</td>
+                      <td className="t-num num" data-label="À payer">{k > 0 ? fmtAr(k * l.unitPrice - d) : '—'}</td>
+                    </>}
                   </tr>
                 );
               })}
@@ -907,6 +952,15 @@ export function ReturnModal({ order: o, onClose }: { order: Order; onClose: () =
           </table>
         </div>
 
+        {anyDisc && !refusedAll && <div className="notice"><Icon name="alert" /><span>
+          <strong>Remise : seules les remises des articles gardés s’appliquent.</strong>{' '}
+          {globalDiscount(o) > 0 ? <>Remise globale de {fmtAr(globalDiscount(o))} répartie au prorata du prix ({o.lines.filter((l) => !l.isChoice).map((l) => `${get<Product>('products', get<Variant>('variants', l.variantId)?.productId || '')?.code ?? get<Variant>('variants', l.variantId)?.sku ?? '?'} ${fmtAr(shareDiscounts({ ...o, lines: o.lines.map((x) => ({ ...x, discount: 0 })), discount: globalDiscount(o) }, (x) => (x.isChoice ? 0 : x.qty))[l.id] ?? 0)}`).join(', ')}). </> : null}
+          Remise gardée : <strong>{fmtAr(appliedDiscount(sim))}</strong>{(o.discount || 0) !== appliedDiscount(sim) ? <> au lieu de {fmtAr(o.discount || 0)}</> : null}. Vous pouvez corriger la remise de chaque article gardé dans la colonne « Remise ».</span></div>}
+        {discTooBig && <div className="notice notice-danger"><Icon name="alert" /><span>La remise d’un article ne peut pas dépasser son prix ({fmtAr((keptNum[discTooBig.id] ?? 0) * discTooBig.unitPrice)}).</span></div>}
+        {discFixed && <div className="stack-s">
+          <TextField label="Motif de la correction de remise (facultatif)" value={discReason} onChange={setDiscReason} placeholder="Ex. remise promise de 5 000 Ar par article" hint="Noté dans l’historique de la commande et dans le journal." />
+          <div><Button variant="quiet" className="btn-sm" onClick={() => { setDiscEdit({}); setDiscReason(''); }}>Revenir aux remises calculées</Button></div>
+        </div>}
         {(o.adjusts || []).length > 0 && <>
           <AdjustList adjusts={o.adjusts} lines={sim.lines} closed />
           <p className="small muted">Lot ou prix par quantité : le prix réduit ne compte que pour les lots complets gardés ; le reste est payé au prix normal.</p>
@@ -1280,9 +1334,11 @@ function CorrectSaleModal({ order: o, onClose }: { order: Order; onClose: () => 
 /** Retour / échange après livraison : choisir ce que le client rend, puis les nouveaux articles. */
 function ExchangeStart({ order: o, onClose }: { order: Order; onClose: () => void }) {
   const [ret, setRet] = useState<Record<string, string>>({});
-  const [next, setNext] = useState<{ variantId: string; qty: number; unitPrice: number }[] | null>(null);
+  const [next, setNext] = useState<{ variantId: string; qty: number; unitPrice: number; discount?: number }[] | null>(null);
   const keptLines = o.lines.filter((l) => (l.qtyKept ?? 0) > 0);
-  const returnLines = keptLines.map((l) => ({ variantId: l.variantId, qty: Math.min(l.qtyKept ?? 0, parseNum(ret[l.id]) ?? 0), unitPrice: l.unitPrice })).filter((r) => r.qty > 0);
+  // Article repris : remboursé au prix réellement payé (prix − sa remise), pas au prix normal.
+  const ld = lineDiscounts(o);
+  const returnLines = keptLines.map((l) => { const q = Math.min(l.qtyKept ?? 0, parseNum(ret[l.id]) ?? 0); const d = Math.round(((ld[l.id] ?? 0) * q) / Math.max(1, l.qtyKept ?? 0)); return { variantId: l.variantId, qty: q, unitPrice: l.unitPrice, ...(d ? { discount: d } : {}) }; }).filter((r) => r.qty > 0);
   if (next || !keptLines.length) return <OrderForm exchangeOf={{ parent: o, returnLines: next ?? [] }} onClose={onClose} onSaved={(x) => navigate('/commandes/' + x.id)} />;
   return (
     <Modal title={`Retour / échange — ${o.number}`} onClose={onClose}
@@ -1294,7 +1350,7 @@ function ExchangeStart({ order: o, onClose }: { order: Order; onClose: () => voi
           return (
             <div key={l.id} className="row" style={{ flexWrap: 'nowrap' }}>
               <Thumb src={p?.photo} size={40} />
-              <div style={{ flex: 1 }}><strong>{p?.code}</strong> {variantLabel(v)}<div className="small muted">acheté {l.qtyKept} × {fmtAr(l.unitPrice)}</div></div>
+              <div style={{ flex: 1 }}><strong>{p?.code}</strong> {variantLabel(v)}<div className="small muted">acheté {l.qtyKept} × {fmtAr(l.unitPrice)}{ld[l.id] ? ` − remise ${fmtAr(ld[l.id])}` : ''}</div></div>
               <input className="cell-input" style={{ width: 90 }} inputMode="numeric" placeholder="0" aria-label="Quantité rendue" value={ret[l.id] ?? ''} onChange={(e) => setRet({ ...ret, [l.id]: e.target.value })} />
             </div>
           );

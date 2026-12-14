@@ -228,9 +228,9 @@ export function MultiPick({ label, values, onChange, options, max = 6, empty = '
   );
 }
 /** Remise en Ar ou en % : le montant en Ar calculé s'affiche dessous. */
-export function DiscountField({ value, unit, onChange, onUnit, amount }: { value: string; unit: 'ar' | 'pct'; onChange: (v: string) => void; onUnit: (u: 'ar' | 'pct') => void; amount: number }) {
+export function DiscountField({ value, unit, onChange, onUnit, amount, label = 'Remise' }: { value: string; unit: 'ar' | 'pct'; onChange: (v: string) => void; onUnit: (u: 'ar' | 'pct') => void; amount: number; label?: string }) {
   return (
-    <Field label="Remise" hint={unit === 'pct' && amount ? `= ${amount.toLocaleString('fr-FR')} Ar` : undefined}>
+    <Field label={label} hint={unit === 'pct' && amount ? `= ${amount.toLocaleString('fr-FR')} Ar` : undefined}>
       {(id) => (
         <div className="input-with-unit">
           <input id={id} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" />
