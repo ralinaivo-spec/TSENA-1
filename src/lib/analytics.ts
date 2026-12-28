@@ -2,7 +2,7 @@
 // pour le tableau de bord et les rapports (période, heure, jour, mois, article, client, vendeur, livreur…).
 import { all, get } from './db';
 import { stockOf, variantCost, incomingOf, type Category, type Product, type Purchase, type Variant } from './catalog';
-import { appliedDiscount, lineDiscount, returnDiscountGap, choicePreCounted, choiceSaleAt, choiceValues, dispatchDiscount, returnScale, isPickupZone, isWalkIn, sellingLines, type Courier, type Order } from './orders';
+import { appliedDiscount, lineDiscount, returnDiscountGapRows, choicePreCounted, choiceSaleAt, choiceValues, dispatchDiscount, returnScale, isPickupZone, isWalkIn, sellingLines, type Courier, type Order } from './orders';
 import { dayOf, type CashMove, type FinanceCategory } from './money';
 import { purchaseTotalAr, purchasePaid, purchaseTotal } from './purchases';
 import { adjustKept, type Adjust } from './lots';
@@ -91,8 +91,9 @@ export function salesLedger(from?: string, to?: string): SaleLine[] {
         else if (l.qtyReturned) push(o, o.returnedAt, 'return', l.variantId, -l.qtyReturned, -l.qtyReturned * l.unitPrice * k, lotOver(o, l));
       }
       for (const a of adj) { const back = a.qty - adjustKept(a, o.lines, adj); if (back) push(o, o.returnedAt, 'return', '', 0, -back * a.unit * k, adjOver(a)); }
-      const gap = returnDiscountGap(o); // remise corrigée au retour sans article rendu
-      if (gap) push(o, o.returnedAt, 'return', '', 0, -gap);
+      // Remise corrigée au retour sans article rendu (ex. prix promo oublié) : comptée sur l'article concerné.
+      for (const g of returnDiscountGapRows(o)) push(o, o.returnedAt, 'return', g.variantId, 0, -g.value);
+      if (cv.adj) push(o, o.returnedAt, cv.adj > 0 ? 'sale' : 'return', cv.adjVariant, 0, cv.adj);
       for (const rl of o.returnLines || []) push(o, o.returnedAt, 'return', rl.variantId, -rl.qty, -(rl.qty * rl.unitPrice - (rl.discount || 0)));
     }
   }

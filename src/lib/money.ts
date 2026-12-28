@@ -489,6 +489,7 @@ export function report(from: string, to: string): Report {
         }
         ret += (adjustsTotal(o) - adjustsKeptTotal(o)) * kRet; // lot devenu incomplet : prix normal pour ce qui est gardé
         ret += returnDiscountGap(o); // remise corrigée au retour sans article rendu
+        if (cv.adj > 0) addSale(o, cv.adj, 0, false); else ret -= cv.adj; // remise des choix gardés corrigée au retour
         for (const rl of o.returnLines || []) { ret += rl.qty * rl.unitPrice - (rl.discount || 0); retCost += rl.qty * costOf(rl.variantId); }
         if (o.credit && !(o.returnLines || []).length) ret += o.credit;
         s.courierFees += o.feeCharged ?? 0;

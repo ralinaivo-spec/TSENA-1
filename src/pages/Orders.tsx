@@ -3,7 +3,7 @@ import { useMyScope, variantPage } from '../lib/scope';
 import { assertOpenAt, closedBy } from '../lib/closed';
 import { ScopeBar } from '../ui/scope';
 import { useEffect, useMemo, useState } from 'react';
-import { audit, currentUser, useCan } from '../lib/auth';
+import { audit, currentUser, isAdministrator, useCan } from '../lib/auth';
 import { all, bizNow, get, newId, save, useTable } from '../lib/db';
 import { fmtAr, fmtNum, nextNumber, parseNum, productVariants, useCatalog, variantLabel, type Product, type Variant , photoOf, matchQuery, matchExact, searchItems, productText, parseAr, stockOf, type Category } from '../lib/catalog';
 import {
@@ -872,13 +872,20 @@ export function ReturnModal({ order: o, onClose }: { order: Order; onClose: () =
   // Remises : seules celles des articles gardés restent ; la remise globale est répartie au prorata du prix.
   // Chaque remise d'article gardé peut être corrigée ici avant de confirmer (motif facultatif, noté dans l'historique).
   const autoDisc = shareDiscounts(o, (l) => keptNum[l.id] ?? 0);
+  // Remise par pièce, saisie par l'Administrateur (prix promo oublié à la commande). Vide = pas de remise en plus.
+  // Préremplie avec la remise déjà prévue (par pièce), qui n'est comptée qu'une fois.
+  const admin = isAdministrator(currentUser());
   const [discEdit, setDiscEdit] = useState<Record<string, string>>({});
   const [discReason, setDiscReason] = useState('');
-  const discGiven = Object.fromEntries(o.lines.map((l) => [l.id, discEdit[l.id] != null && discEdit[l.id].trim() !== '' ? parseAr(discEdit[l.id]) ?? 0 : autoDisc[l.id] ?? 0]));
+  const perPrefill = (id: string) => { const k = keptNum[id] ?? 0; const d = autoDisc[id] ?? 0; return k && d ? String(Math.round(d / k)) : ''; };
+  const edited = (id: string) => discEdit[id] != null && discEdit[id].trim() !== perPrefill(id);
+  const perVal = (id: string) => Math.max(0, parseAr(discEdit[id] ?? '') ?? 0);
+  const discGiven = Object.fromEntries(o.lines.map((l) => [l.id, edited(l.id) ? perVal(l.id) * (keptNum[l.id] ?? 0) : autoDisc[l.id] ?? 0]));
   const sim = withReturn(o, keptNum, { feeCharged: feeVal }, discGiven);
   const discFixed = o.lines.some((l) => (keptNum[l.id] ?? 0) > 0 && (sim.returnDiscounts![l.id] ?? 0) !== (autoDisc[l.id] ?? 0));
-  const anyDisc = (o.discount || 0) > 0 || discFixed || o.lines.some((l) => discEdit[l.id] != null);
-  const discTooBig = o.lines.find((l) => discEdit[l.id] != null && (parseAr(discEdit[l.id]) ?? 0) > (keptNum[l.id] ?? 0) * l.unitPrice);
+  const anyDisc = (o.discount || 0) > 0 || admin || discFixed;
+  const discTooBig = o.lines.find((l) => (keptNum[l.id] ?? 0) > 0 && edited(l.id) && ((parseAr(discEdit[l.id]) ?? 0) < 0 || perVal(l.id) > l.unitPrice));
+  const reasonMissing = discFixed && !discReason.trim();
   // Ce qui a été payé à la boutique (acompte) est déduit ; un montant noté d'avance « encaissé par le livreur » est provisoire.
   const prov = courierProvisional(o);
   const provSum = prov.reduce((t, p) => t + p.amount, 0);
@@ -904,12 +911,12 @@ export function ReturnModal({ order: o, onClose }: { order: Order; onClose: () =
   const toSettle = !!o.courierId && !isPickupZone(o.zoneId);
   return (
     <Modal title={hasChoice ? `Préciser le choix du client — ${o.number}` : `Retour du livreur — ${o.number}`} onClose={onClose} wide
-      footer={<><Button variant="ghost" onClick={onClose}>Annuler</Button><Button busy={busy} disabled={choiceMissing.length > 0 || !!dayError || !!discTooBig} onClick={async () => {
+      footer={<><Button variant="ghost" onClick={onClose}>Annuler</Button><Button busy={busy} disabled={choiceMissing.length > 0 || !!dayError || !!discTooBig || reasonMissing} onClick={async () => {
         setBusy(true);
         try { await recordReturn(o, { kept: keptNum, feeCharged: feeVal, collected: refusedAll ? [] : [{ amount: amountVal, method, ref: ref.trim() || undefined }], note: note.trim() || undefined, discounts: sim.returnDiscounts, discountReason: discReason.trim() || undefined }, returnAt(retDay, [o])); }
         catch (e: any) { toast(e.message, 'error'); setBusy(false); return; }
         toast(refusedAll ? 'Commande refusée : 0 Ar, rien à régler avec le livreur' : toSettle ? 'Retour confirmé : la commande passe dans « À régler (livreur) »' : 'Retour enregistré'); setBusy(false); onClose();
-      }}>{choiceMissing.length ? `Indiquez le choix (${choiceMissing.length} ligne(s))` : 'Confirmer le retour'}</Button></>}>
+      }}>{choiceMissing.length ? `Indiquez le choix (${choiceMissing.length} ligne(s))` : reasonMissing ? 'Indiquez le motif de la remise' : 'Confirmer le retour'}</Button></>}>
       <div className="stack">
         {provSum > 0 && <div className="notice"><Icon name="alert" /><span><strong>{fmtAr(provSum)}</strong> étaient notés d’avance comme « encaissés par le livreur ». Ils sont <strong>remplacés</strong> par le montant réellement encaissé indiqué plus bas (calculé : total après le choix du client − acompte payé à la boutique).</span></div>}
         {hasChoice && !o.choiceNote && <div className="notice"><Icon name="alert" /><span>Cette livraison contient des articles <strong>en choix</strong>. Pour chaque ligne « choix », indiquez combien de pièces le client a <strong>gardées</strong> (0 s’il les a toutes rendues).</span></div>}
@@ -927,7 +934,7 @@ export function ReturnModal({ order: o, onClose }: { order: Order; onClose: () =
           onClose={() => setToShop(false)} onConfirm={async () => { await cancelDeliveryToShop(o); toast('Livraison annulée : la commande attend le client en boutique'); onClose(); }} />}
         <div className="table-wrap">
           <table className="table lines-table return-lines">
-            <thead><tr><th>Article</th><th className="t-num">Parti</th><th style={{ width: 110 }}>Gardé par le client</th><th className="t-num">Revient en stock</th>{anyDisc && <><th style={{ width: 120 }}>Remise (Ar)</th><th className="t-num">À payer</th></>}</tr></thead>
+            <thead><tr><th>Article</th><th className="t-num">Parti</th><th style={{ width: 110 }}>Gardé par le client</th><th className="t-num">Revient en stock</th>{anyDisc && <><th style={{ width: 130 }}>Remise (Ar) par pièce</th><th className="t-num">Prix par pièce</th><th className="t-num">À payer</th></>}</tr></thead>
             <tbody>
               {o.lines.map((l) => {
                 const v = get<Variant>('variants', l.variantId); const p = v && get<Product>('products', v.productId);
@@ -941,8 +948,12 @@ export function ReturnModal({ order: o, onClose }: { order: Order; onClose: () =
                     <td data-label="Gardé par le client"><input className="cell-input" inputMode="numeric" aria-label="Gardé" placeholder={l.isChoice ? 'à préciser' : ''} aria-invalid={l.isChoice && (kept[l.id] ?? '').trim() === ''} value={kept[l.id]} onChange={(e) => setKept({ ...kept, [l.id]: e.target.value })} /></td>
                     <td className="t-num num" data-label="Revient en stock">{l.qty - keptNum[l.id]}</td>
                     {anyDisc && <>
-                      <td data-label="Remise (Ar)">{k > 0 ? <><input className="cell-input num-input" inputMode="numeric" aria-label={`Remise ${v?.sku ?? p?.code ?? ''}`} aria-invalid={discTooBig?.id === l.id} value={discEdit[l.id] ?? String(autoDisc[l.id] ?? 0)} onChange={(e) => setDiscEdit({ ...discEdit, [l.id]: e.target.value })} />
-                        {d !== (autoDisc[l.id] ?? 0) && <div className="small muted">calculé : {fmtAr(autoDisc[l.id] ?? 0)}</div>}</> : <span className="small muted">{(o.discount || 0) > 0 ? 'rendu : plus de remise' : '—'}</span>}</td>
+                      <td data-label="Remise (Ar) par pièce">{k > 0 ? (admin
+                        ? <><input className="cell-input num-input" inputMode="numeric" placeholder="0" aria-label={`Remise par pièce ${v?.sku ?? p?.code ?? ''}`} aria-invalid={discTooBig?.id === l.id} value={discEdit[l.id] ?? perPrefill(l.id)} onChange={(e) => setDiscEdit({ ...discEdit, [l.id]: e.target.value })} />
+                          {d !== (autoDisc[l.id] ?? 0) && <div className="small muted">prévu : {fmtAr(Math.round((autoDisc[l.id] ?? 0) / k))}</div>}</>
+                        : <span className="num">{d ? fmtAr(Math.round(d / k)) : '—'}</span>)
+                        : <span className="small muted">{(o.discount || 0) > 0 || admin ? 'revient en stock : pas de remise' : '—'}</span>}</td>
+                      <td className="t-num num" data-label="Prix par pièce">{k > 0 ? (d > 0 ? <><s className="muted">{fmtAr(l.unitPrice)}</s><br /><strong>{fmtAr(Math.round(l.unitPrice - d / k))}</strong></> : fmtAr(l.unitPrice)) : '—'}</td>
                       <td className="t-num num" data-label="À payer">{k > 0 ? fmtAr(k * l.unitPrice - d) : '—'}</td>
                     </>}
                   </tr>
@@ -952,14 +963,15 @@ export function ReturnModal({ order: o, onClose }: { order: Order; onClose: () =
           </table>
         </div>
 
-        {anyDisc && !refusedAll && <div className="notice"><Icon name="alert" /><span>
+        {((o.discount || 0) > 0 || discFixed) && !refusedAll && <div className="notice"><Icon name="alert" /><span>
           <strong>Remise : seules les remises des articles gardés s’appliquent.</strong>{' '}
           {globalDiscount(o) > 0 ? <>Remise globale de {fmtAr(globalDiscount(o))} répartie au prorata du prix ({o.lines.filter((l) => !l.isChoice).map((l) => `${get<Product>('products', get<Variant>('variants', l.variantId)?.productId || '')?.code ?? get<Variant>('variants', l.variantId)?.sku ?? '?'} ${fmtAr(shareDiscounts({ ...o, lines: o.lines.map((x) => ({ ...x, discount: 0 })), discount: globalDiscount(o) }, (x) => (x.isChoice ? 0 : x.qty))[l.id] ?? 0)}`).join(', ')}). </> : null}
-          Remise gardée : <strong>{fmtAr(appliedDiscount(sim))}</strong>{(o.discount || 0) !== appliedDiscount(sim) ? <> au lieu de {fmtAr(o.discount || 0)}</> : null}. Vous pouvez corriger la remise de chaque article gardé dans la colonne « Remise ».</span></div>}
-        {discTooBig && <div className="notice notice-danger"><Icon name="alert" /><span>La remise d’un article ne peut pas dépasser son prix ({fmtAr((keptNum[discTooBig.id] ?? 0) * discTooBig.unitPrice)}).</span></div>}
+          Remise gardée : <strong>{fmtAr(appliedDiscount(sim))}</strong>{(o.discount || 0) !== appliedDiscount(sim) ? <> au lieu de {fmtAr(o.discount || 0)}</> : null}.{admin ? ' L’Administrateur peut corriger la remise par pièce de chaque article gardé.' : ''}</span></div>}
+        {discTooBig && <div className="notice notice-danger"><Icon name="alert" /><span>La remise par pièce doit être entre 0 et le prix de l’article ({fmtAr(discTooBig.unitPrice)}).</span></div>}
+        {admin && !refusedAll && !discFixed && !(o.discount || 0) && <p className="small muted">Prix promo accordé mais oublié à la commande ? Saisissez la remise par pièce dans la colonne « Remise (Ar) par pièce » (Administrateur). Les frais de livraison ne changent pas.</p>}
         {discFixed && <div className="stack-s">
-          <TextField label="Motif de la correction de remise (facultatif)" value={discReason} onChange={setDiscReason} placeholder="Ex. remise promise de 5 000 Ar par article" hint="Noté dans l’historique de la commande et dans le journal." />
-          <div><Button variant="quiet" className="btn-sm" onClick={() => { setDiscEdit({}); setDiscReason(''); }}>Revenir aux remises calculées</Button></div>
+          <TextField label="Motif de la remise" required value={discReason} onChange={setDiscReason} error={reasonMissing ? 'Obligatoire pour changer un prix' : null} placeholder="Ex. prix promo accordé par la commerciale, oublié à la saisie" hint="Noté dans l’historique de la commande et dans le journal (qui, quand, ancien et nouveau prix)." />
+          <div><Button variant="quiet" className="btn-sm" onClick={() => { setDiscEdit({}); setDiscReason(''); }}>Revenir aux remises prévues</Button></div>
         </div>}
         {(o.adjusts || []).length > 0 && <>
           <AdjustList adjusts={o.adjusts} lines={sim.lines} closed />

@@ -2,6 +2,11 @@
 // La plus récente en premier. `date` : AAAA-MM-JJ.
 export interface Release { date: string; items: string[] }
 export const CHANGELOG: Release[] = [
+  { date: '2026-12-28', items: [
+    'Retour du livreur et « Préciser le choix du client » : prix promo oublié à la commande ? L’Administrateur saisit une « Remise (Ar) par pièce » pour chaque article gardé (vide par défaut ; remise déjà prévue préremplie, jamais comptée deux fois). Le prix normal est barré, le prix après remise affiché ; articles, « À payer par le client » et l’argent attendu du livreur se recalculent aussitôt. Ex. 26 000 − remise 3 000 + livraison 5 000 = 28 000 Ar.',
+    'Remise entre 0 et le prix de l’article, aucune sur un article qui revient en stock, frais de livraison inchangés. Motif obligatoire ; historique de la commande et journal : qui, quand, ancien et nouveau prix. Autres rôles : remise affichée, non modifiable.',
+    'La remise saisie au retour compte partout : commande, ticket, Caisse du jour (ligne « Remise sur … » sur la bonne page), compte et versement du livreur, récapitulatifs, rapports et bénéfice — aussi pour les articles en choix. Les retours déjà confirmés ne changent pas.',
+  ] },
   { date: '2026-12-14', items: [
     'Remise par article : dans une commande, chaque article peut avoir sa propre remise (en Ar ou en %), en plus de la remise globale.',
     'Retour du livreur, échange, livraison en partie : seules les remises des articles gardés s’appliquent. Une remise globale est répartie au prorata du prix des articles ; la part des articles renvoyés est retirée (ex. PA22 35 000 + PA20 40 000, remise 10 000 : le client garde PA22 → 35 000 − 4 667, et non plus 35 000 − 10 000). Le détail est affiché article par article.',

@@ -1,6 +1,6 @@
 // Commandes clients, livraisons, livreurs, zones : règles de calcul et actions.
 import { all, allWithDeleted, applyRemote, bizNow, get, newId, remove, save, type BaseRecord } from './db';
-import { audit, currentUser } from './auth';
+import { audit, currentUser, isAdministrator } from './auth';
 import { addMoves, nextNumber, stockOf, variantLabel, type Product, type StockMove, type Variant } from './catalog';
 import { DEFAULT_COMPANY, type Company } from './settings';
 import { assertOpenAt, assertOpenNow } from './closed';
@@ -331,7 +331,10 @@ export function choiceValues(o: Order) {
   const delta = Math.max(0, K2 - chFinal) - (pre.length ? preTotal : 0);
   const s2 = R ? delta / R : 1;
   const back = back0.map((x) => ({ ...x, value: x.d * x.l.unitPrice * s2 }));
-  return { pre, preTotal: pre.length ? preTotal : 0, back };
+  // Remise changée au retour sans changement de pièces (ex. prix promo saisi au retour) : écart à corriger à part.
+  const adj = isClosed(o) ? Math.round(delta - back.reduce((t, x) => t + x.value, 0)) : 0;
+  const adjLine = lines.find((l) => (l.qtyKept ?? 0) > 0) ?? lines[0];
+  return { pre, preTotal: pre.length ? preTotal : 0, back, adj, adjVariant: adjLine?.variantId ?? '' };
 }
 /** Retour d'une commande remisée : coefficient à appliquer au prix normal des articles rendus (hors choix), pour que
  *  vente au départ − retour = montant réellement payé (orderTotal). Tout rendu / refusé : la remise est rendue avec
@@ -362,6 +365,16 @@ function ncReturn(o: Order) {
   return { returnedRaw: base - keptNC, V0: base - dispatchDiscount(o), finalNC: keptNC - ncDisc };
 }
 /** Retour sans article rendu mais remise corrigée au retour : écart avec la vente comptée au départ (positif = vente en moins). */
+/** Écart de remise (hors choix) réparti sur les articles gardés, pour qu'il soit compté sur la bonne page. */
+export function returnDiscountGapRows(o: Order): { variantId: string; value: number }[] {
+  const gap = returnDiscountGap(o);
+  if (!gap) return [];
+  const kept = o.lines.filter((l) => !l.isChoice && (l.qtyKept ?? l.qty) > 0);
+  const w = kept.map((l) => o.returnDiscounts?.[l.id] ?? 0);
+  const W = w.reduce((t, x) => t + x, 0);
+  if (!kept.length) return [{ variantId: '', value: gap }];
+  return kept.map((l, i) => ({ variantId: l.variantId, value: W ? (gap * w[i]) / W : gap / kept.length })).filter((x) => x.value);
+}
 export function returnDiscountGap(o: Order): number {
   if (!o.returnDiscounts || !isClosed(o)) return 0;
   const r = ncReturn(o);
@@ -531,6 +544,11 @@ export function returnAt(ymd: string, list: Pick<Order, 'dispatchedAt' | 'number
 const nameOfLine = (l: OrderLine) => { const v = get<Variant>('variants', l.variantId); const p = v && get<Product>('products', v.productId); return `${v?.sku || p?.name || '?'}`; };
 const arTxt = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} Ar`;
 /** Historique : remise retirée avec les articles rendus, et corrections faites au retour (ancienne → nouvelle valeur). */
+/** Lignes gardées dont la remise saisie au retour diffère de la remise calculée (correction de prix). */
+export function discountFixedLines(o: Order, kept: Record<string, number>, final: Record<string, number>) {
+  const def = shareDiscounts(o, (l) => kept[l.id] ?? 0);
+  return o.lines.filter((l) => (kept[l.id] ?? 0) > 0 && (final[l.id] ?? 0) !== (def[l.id] ?? 0));
+}
 function returnDiscountEvents(o: Order, kept: Record<string, number>, final: Record<string, number>, reason?: string): string[] {
   if (!(o.discount || 0) && !Object.values(final).some(Boolean)) return [];
   const def = shareDiscounts(o, (l) => kept[l.id] ?? 0);
@@ -539,8 +557,10 @@ function returnDiscountEvents(o: Order, kept: Record<string, number>, final: Rec
   const defTot = Object.values(def).reduce((t, x) => t + x, 0);
   const keptAny = o.lines.some((l) => (kept[l.id] ?? 0) > 0);
   if (keptAny && defTot !== before) out.push(`Remise après le retour : ${arTxt(before)} → ${arTxt(defTot)} (seules les remises des articles gardés restent ; remise globale répartie au prorata du prix)`);
-  const fixed = o.lines.filter((l) => (kept[l.id] ?? 0) > 0 && (final[l.id] ?? 0) !== (def[l.id] ?? 0));
-  if (fixed.length) out.push(`Remise corrigée au retour : ${fixed.map((l) => `${nameOfLine(l)} ${arTxt(def[l.id] ?? 0)} → ${arTxt(final[l.id] ?? 0)}`).join(' ; ')}${reason ? ` — ${reason}` : ''}`);
+  const fixed = discountFixedLines(o, kept, final);
+  // Prix par pièce avant → après (ancien et nouveau prix notés dans l'historique et le journal).
+  const per = (l: OrderLine, d: number) => { const k = kept[l.id] ?? 0; return k ? Math.round(l.unitPrice - d / k) : l.unitPrice; };
+  if (fixed.length) out.push(`Remise corrigée au retour : ${fixed.map((l) => `${nameOfLine(l)} (${kept[l.id]} pièce(s)) prix ${arTxt(per(l, def[l.id] ?? 0))} → ${arTxt(per(l, final[l.id] ?? 0))} par pièce, remise ${arTxt(def[l.id] ?? 0)} → ${arTxt(final[l.id] ?? 0)}`).join(' ; ')}${reason ? ` — motif : ${reason}` : ''}`);
   return out;
 }
 
@@ -552,6 +572,12 @@ export async function recordReturn(o: Order, r: { kept: Record<string, number>; 
   const after = withReturn(o, r.kept, {}, r.discounts);
   const lines = after.lines;
   const returnDiscounts = after.returnDiscounts!;
+  // Correction de prix (remise) au retour : réservée à l'Administrateur, avec un motif ; remise entre 0 et le prix des pièces gardées.
+  if (discountFixedLines(o, r.kept, returnDiscounts).length) {
+    if (!isAdministrator(currentUser())) throw new Error('Seul l’Administrateur peut changer la remise d’un article au retour du livreur.');
+    if (!r.discountReason?.trim()) throw new Error('Indiquez le motif de la remise.');
+  }
+  for (const l of o.lines) { const d = r.discounts?.[l.id]; if (d != null && (d < 0 || d > (r.kept[l.id] ?? 0) * l.unitPrice)) throw new Error('La remise d’un article doit être entre 0 et son prix.'); }
   const discEvents = returnDiscountEvents(o, r.kept, returnDiscounts, r.discountReason);
   await addMoves(lines.filter((l) => (l.qtyReturned ?? 0) > 0).map((l) => ({
     variantId: l.variantId, qty: l.qtyReturned!, type: 'delivery_return' as const, refType: 'order', refId: o.id,
@@ -574,7 +600,7 @@ export async function recordReturn(o: Order, r: { kept: Record<string, number>; 
   const late = atGiven && ymdOf(new Date(atGiven)) !== ymdOf(new Date(bizNow())) ? { returnSavedAt: new Date().toISOString() } : {};
   const evs = [...(provNote ? [{ at, text: provNote, user: u?.fullName }] : []), ...discEvents.map((text) => ({ at, text, user: u?.fullName }))];
   if (evs.length) await save('orders', { id: o.id, events: [...(o.events || []), ...evs] });
-  for (const text of discEvents) await audit('Remise au retour', `${o.number} : ${text}`, 'orders', o.id, text.startsWith('Remise corrigée') ? 'high' : 'low');
+  for (const text of discEvents) await audit(text.startsWith('Remise corrigée') ? 'Prix corrigé au retour (remise)' : 'Remise au retour', `${o.number} : ${text}`, 'orders', o.id, text.startsWith('Remise corrigée') ? 'high' : 'low');
   await setStatus(get<Order>('orders', o.id) ?? o, status, { lines, returnDiscounts, feeCharged: refusedNow ? 0 : r.feeCharged, payments: [...basePays, ...(refusedNow ? [] : pays)], returnedAt: at, ...late, ...(refusedNow ? { courierSettledAt: at, feeStatus: undefined } : {}), notes: r.note ? [o.notes, `Retour : ${r.note}`].filter(Boolean).join('\n') : o.notes }, at);
   await moveExchangeCredit(o.id, at);
 }

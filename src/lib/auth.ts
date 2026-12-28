@@ -165,6 +165,11 @@ export function managesOwnPassword(user?: User): boolean {
   return !!user && (user.roleId === SUPERADMIN_ROLE || user.roleId === 'role-admin');
 }
 
+/** Administrateur (gérant « Admin » ou super-admin) : seul autorisé à corriger un prix au retour du livreur. */
+export function isAdministrator(user?: User): boolean {
+  return !!user && (user.roleId === SUPERADMIN_ROLE || user.roleId === 'role-admin');
+}
+
 export function can(user: User | undefined, perm: string): boolean {
   if (!user) return false;
   if (user.roleId === SUPERADMIN_ROLE) return true;
