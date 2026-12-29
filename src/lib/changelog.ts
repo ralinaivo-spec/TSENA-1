@@ -2,6 +2,12 @@
 // La plus récente en premier. `date` : AAAA-MM-JJ.
 export interface Release { date: string; items: string[] }
 export const CHANGELOG: Release[] = [
+  { date: '2026-12-29', items: [
+    'Récapitulatifs → « Mois » : vous choisissez « Première semaine » et « Dernière semaine » (mêmes semaines lundi → samedi que la vue Semaine), ex. décembre = de la semaine du 30/11/2026 à celle du 28/12/2026 (5 semaines). La période exacte et le nombre de semaines sont affichés.',
+    'En haut : Ventes, Dépenses (caisse commune) et Bénéfice (calcul du Rapport au patron : prix de revient, remises, toutes les dépenses, boost ; visible seulement avec le droit « voir les prix d’achat »). À part : À verser et Remis au patron (ce n’est pas le bénéfice).',
+    'Tableau semaine par semaine (ventes, dépenses, bénéfice, à verser, remis, état ; toucher une semaine l’ouvre), ligne Total = somme exacte des semaines ; semaine en cours « En cours, provisoire » ; dépenses par catégorie sur la période.',
+    'Mois enregistrés avec un nom (ex. « Décembre 2026 ») : rouvrir, modifier, renommer, supprimer ; avertissement (non bloquant) si une semaine est déjà dans un autre mois enregistré. Export Excel et impression / PDF. Sur téléphone : une carte par semaine. Affichage seulement : ventes, dépenses et versements ne changent pas.',
+  ] },
   { date: '2026-12-28', items: [
     'Retour du livreur et « Préciser le choix du client » : prix promo oublié à la commande ? L’Administrateur saisit une « Remise (Ar) par pièce » pour chaque article gardé (vide par défaut ; remise déjà prévue préremplie, jamais comptée deux fois). Le prix normal est barré, le prix après remise affiché ; articles, « À payer par le client » et l’argent attendu du livreur se recalculent aussitôt. Ex. 26 000 − remise 3 000 + livraison 5 000 = 28 000 Ar.',
     'Remise entre 0 et le prix de l’article, aucune sur un article qui revient en stock, frais de livraison inchangés. Motif obligatoire ; historique de la commande et journal : qui, quand, ancien et nouveau prix. Autres rôles : remise affichée, non modifiable.',

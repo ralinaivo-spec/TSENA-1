@@ -16,12 +16,13 @@ import { Help, Badge, Button, Empty, IconButton, PageHead, fmtDate, toast } from
 import { Icon } from '../ui/icons';
 import { PrintDialog } from '../ui/print';
 import { PayoutCard, PayoutHistory, WeekGrid } from './WeekBoard';
+import { MonthRecapView } from './MonthRecap';
 
 export function RecapPage() {
   const can = useCan();
   const company = useCompany();
   const o = useTable<Order>('orders'); const m = useTable('cashMoves'); const s = useTable('courierSettlements'); useTable('couriers'); useTable('financeCategories');
-  const [mode, setMode] = useState<'day' | 'week'>('day');
+  const [mode, setMode] = useState<'day' | 'week' | 'month'>('day');
   const [date, setDate] = useState(today());
   const withProfit = can('costs.view');
   const monday = mondayOf(date);
@@ -44,15 +45,20 @@ export function RecapPage() {
         <div className="segmented" role="group" aria-label="Période">
           <button type="button" aria-pressed={mode === 'day'} onClick={() => setMode('day')}>Journée</button>
           <button type="button" aria-pressed={mode === 'week'} onClick={() => { setMode('week'); const mon = mondayOf(date); if (date === today() && addDays(mon, 5) > today()) setDate(addDays(mon, -7)); }}>Semaine (lun. → sam.)</button>
+          <button type="button" aria-pressed={mode === 'month'} onClick={() => setMode('month')}>Mois</button>
         </div>
+        {mode !== 'month' && 
         <div className="row" style={{ alignItems: 'center', gap: 6 }}>
           <IconButton icon="chevronLeft" label="Précédent" onClick={() => step(-1)} />
           <strong>{mode === 'week' ? `Du ${fmtDate(monday)} au ${fmtDate(end)}` : longDate(date)}</strong>
           <IconButton icon="chevronRight" label="Suivant" disabled={isFuture} onClick={() => step(1)} />
           <input type="date" className="cell-input" style={{ maxWidth: 160 }} value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Choisir une date" />
           {date !== today() && <Button variant="quiet" onClick={() => setDate(today())}>Aujourd’hui</Button>}
-        </div>
+        </div>}
+        {mode === 'month' && <span className="small muted">De la semaine du … à la semaine du … (vous choisissez les semaines)</span>}
       </div>
+
+      {mode === 'month' ? <MonthRecapView withProfit={withProfit} onOpenWeek={(mon) => { setMode('week'); setDate(mon); window.scrollTo({ top: 0 }); }} /> : <>
 
       <div className="stat-grid">
         <Stat label={`Ventes sur place (${t.walkInCount})`} value={t.walkIn} />
@@ -71,6 +77,7 @@ export function RecapPage() {
       <MoneyCard r={r} />
       {mode === 'week' && <PayoutHistory onPick={(mon) => { setDate(mon); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
       <Share text={text} title={mode === 'week' ? 'Récapitulatif de la semaine' : 'Récapitulatif du jour'} sub={mode === 'week' ? `${fmtDate(monday)} au ${fmtDate(end)}` : fmtDate(date)} sections={sections} />
+      </>}
     </>
   );
 }

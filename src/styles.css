@@ -1348,3 +1348,26 @@ a.bell { text-decoration: none; }
 .share-bar span { display: block; height: 100%; background: var(--brand); border-radius: 6px; }
 .row-click { cursor: pointer; }
 .row-click:hover td { background: var(--surface-2); }
+
+/* Récapitulatifs → Mois (semaines choisies) */
+.month-period { margin: 0; font-size: 1.02rem; }
+.month-totals .stat-value { font-size: 1.6rem; }
+.month-payout h3 { margin: 0 0 8px; }
+.month-payout-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 16px; }
+.month-payout-grid > div { display: flex; flex-direction: column; gap: 2px; }
+.month-payout-grid strong { font-size: 1.15rem; }
+.month-weeks tr.row-link td:first-child a { font-weight: 600; }
+@media (max-width: 640px) {
+  .month-totals { grid-template-columns: 1fr; }
+  .month-totals .stat-value { font-size: 1.4rem; }
+}
+/* Mois sur téléphone : une carte par semaine (pas de défilement horizontal) */
+@media (max-width: 640px) {
+  .month-weeks, .month-weeks tbody { display: block; width: 100%; min-width: 0 !important; }
+  .month-weeks thead { display: none; }
+  .month-weeks tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .month-weeks td { padding: 0 !important; border: 0 !important; text-align: left !important; background: none !important; position: static !important; }
+  .month-weeks td:first-child { grid-column: 1 / -1; font-size: 1.02rem; }
+  .month-weeks td[data-label]::before { content: attr(data-label); display: block; font-size: .72rem; color: var(--muted); font-weight: 500; }
+  .month-weeks td.month-empty { display: none; }
+}

@@ -320,6 +320,14 @@ Les livreurs versent généralement le lendemain (ou en fin de semaine) : il n'y
 - Tableau **jour par jour** : sur place, livraisons, total des ventes, espèces reçues, mobile money, versements des livreurs, dépenses ; total de la semaine (le dimanche est ajouté seulement s'il y a eu de l'activité).
 - **Comptes livreurs de la semaine** et **total à verser en espèces** par les livreurs en fin de semaine.
 
+### 10.2 bis Mois de gestion choisi par semaines *(29/12/2026)*
+Récapitulatifs → **Mois** (à côté de Journée et Semaine). Ce n'est pas le mois du calendrier : l'utilisateur choisit **« Première semaine »** et **« Dernière semaine »** (semaines lundi → samedi, les mêmes que la vue Semaine et le versement au patron ; par défaut de la semaine qui contient le 1er du mois à la semaine en cours). Ex. décembre 2026 = semaines du 30/11 au 28/12 incluse (5 semaines). Période exacte (« Du lundi … au samedi … ») et nombre de semaines affichés.
+- **En haut** : **Ventes**, **Dépenses** (caisse commune, comme le versement) et **Bénéfice** (même calcul que Rapports → Rapport au patron, semaine par semaine : ventes remises et retours déduits − prix de revient − toutes les dépenses − boost ; seulement avec le droit « voir les prix d'achat »). À part, encadré « Versement au patron (ce n'est pas le bénéfice) » : **À verser** (ventes − dépenses), **Remis au patron**, écart des semaines versées.
+- **Tableau** : une ligne par semaine (ventes, dépenses, bénéfice, à verser, remis, état : Versée / À verser / En cours, provisoire), ligne **Total = somme exacte des semaines** ; toucher une semaine ouvre la vue Semaine. **Dépenses par catégorie** sur toute la période (avec la part).
+- **Mois enregistrés** (synchronisés) : nom (ex. « Décembre 2026 »), rouvrir, modifier les semaines, renommer, enregistrer comme nouveau, supprimer (seul l'enregistrement de la période ; journal). Avertissement **non bloquant** si une semaine est déjà dans un autre mois enregistré.
+- **Export Excel** (Semaines, Dépenses par catégorie, Dépenses) et **impression / PDF**. Téléphone : une carte par semaine, sans défilement horizontal.
+- **Affichage seulement** : ventes, dépenses et versements enregistrés inchangés. Une vente du dimanche n'est pas dans la semaine (lundi → samedi), comme pour le versement.
+
 ### 10.3 Envoi au responsable
 Journée ou semaine, en un clic : WhatsApp, SMS, e-mail, partage (Messenger…), copie, impression 58 mm ou PDF.
 
