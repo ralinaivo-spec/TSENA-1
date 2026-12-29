@@ -66,6 +66,24 @@ ok(N(rows[3]).includes('À verser') && N(rows[3]).includes('2 300 000 Ar'), 'sem
 const tot = N(rows[4]); ok(tot.includes('18 780 500') && tot.includes('8 956 000') && tot.includes('9 824 500') && tot.includes('4 800 000'), 'ligne Total = somme des semaines');
 const cats = N(await p.locator('.card', { hasText: 'Dépenses par catégorie' }).last().innerText());
 ok(cats.includes('Salaires 4 756 000 Ar') && cats.includes('Carburant 2 200 000 Ar') && cats.includes('Loyer 2 000 000 Ar') && cats.includes('Total 8 956 000 Ar'), 'dépenses par catégorie sur la période (caisse commune)');
+ok(t.includes('coût des articles vendus 4 000 000 Ar'), 'écran : coût des articles vendus affiché dans le calcul du bénéfice');
+// WhatsApp : aperçu avant envoi, message = chiffres de l'écran.
+const wa = p.getByRole('link', { name: 'Envoyer par WhatsApp' });
+await wa.click(); await p.waitForTimeout(300);
+const pre = await p.locator('pre[aria-label="Aperçu du message"]').innerText();
+ok(pre.length > 0, '1er clic : l’aperçu s’affiche (rien n’est envoyé)');
+const href = await wa.getAttribute('href');
+ok(href.startsWith('https://wa.me/?text=') && decodeURIComponent(href.slice('https://wa.me/?text='.length)) === pre, 'lien WhatsApp sans numéro (choix du contact ou du groupe), texte = aperçu');
+const P = N(pre);
+ok(P.includes('*Récapitulatif — Mois*') && P.includes('Du lundi 30/11/2026 au samedi 26/12/2026 · 4 semaines'), 'message : « Mois », période exacte, 4 semaines');
+ok(P.includes('*VENTES : 18 780 500 Ar*') && P.includes('*DÉPENSES : 8 956 000 Ar*') && P.includes('*BÉNÉFICE : 5 324 500 Ar*'), 'message : ventes, dépenses, bénéfice en gras (= écran)');
+ok(P.includes('− Coût des articles vendus : 4 000 000 Ar') && P.includes('− Dépenses (toutes, caisse et Mobile Money) : 9 456 000 Ar') && P.includes('= *Bénéfice : 5 324 500 Ar*'), 'message : calcul du bénéfice avec le coût des articles');
+ok(P.includes('• À verser (ventes − dépenses) : 9 824 500 Ar') && P.includes('• Remis au patron : 4 800 000 Ar (2/4 semaines versées)'), 'message : à verser et remis, à part');
+ok(P.includes('• 30/11 → 05/12 : ventes 4 200 000 Ar, dépenses 2 000 000 Ar, bénéfice 1 200 000 Ar') && P.includes('• 21/12 → 26/12 : ventes 4 500 000 Ar'), 'message : une ligne par semaine');
+ok(P.includes('• Salaires : 4 756 000 Ar') && P.includes('*Total des dépenses : 8 956 000 Ar*'), 'message : dépenses par catégorie et total');
+ok(!P.includes('PROVISOIRE'), 'message : pas « provisoire » quand toutes les semaines sont terminées');
+const fs = await import('fs'); fs.writeFileSync(`${SHOTS}/${tag}-mois-message.txt`, pre);
+await p.locator('.month-share').scrollIntoViewIfNeeded(); await shot('04-whatsapp');
 await shot('01-totaux');
 await p.locator('table.month-weeks').scrollIntoViewIfNeeded(); await shot('02-semaines');
 
@@ -75,6 +93,8 @@ await p.getByRole('dialog').getByLabel('Nom').fill('Décembre 2026'); await p.ge
 ok((await p.getByLabel('Mois enregistrés').inputValue()).startsWith('month_') && (await main()).includes('« Décembre 2026 »'), 'mois enregistré « Décembre 2026 »');
 await p.getByLabel('Dernière semaine').selectOption('2026-12-28'); await p.waitForTimeout(300);
 ok((await main()).includes('5 semaines') && (await main()).includes('provisoire'), 'modifier : jusqu’à la semaine du 28/12 (5 semaines, provisoire)');
+{ const P2 = N(await p.locator('pre[aria-label="Aperçu du message"]').innerText());
+  ok(P2.includes('⚠️ *PROVISOIRE : la semaine du 28/12 au 02/01 est en cours') && P2.includes('• 28/12 → 02/01 *(PROVISOIRE, en cours)*') && P2.includes('*VENTES : 19 080 500 Ar*'), 'message : « provisoire » en haut et sur la semaine en cours'); }
 await p.getByRole('button', { name: 'Enregistrer les modifications' }).click(); await p.waitForTimeout(300);
 await p.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click(); await p.waitForTimeout(600);
 const saved = await p.evaluate(() => window.__tsena.all('settings').filter((s) => s.kind === 'monthPeriod').map((s) => [s.name, s.first, s.last]));
@@ -117,6 +137,10 @@ await p.getByRole('button', { name: 'Mois', exact: true }).click(); await p.wait
 await p.getByLabel('Dernière semaine').selectOption('2026-12-21'); await p.waitForTimeout(300);
 t = await main();
 ok(!t.includes('Bénéfice') && t.includes('18 780 500') && t.includes('9 824 500'), 'sans le droit « voir les prix d’achat » : pas de bénéfice, mêmes ventes / à verser');
+await p.getByRole('button', { name: 'Voir l’aperçu' }).click(); await p.waitForTimeout(200);
+{ const P3 = N(await p.locator('pre[aria-label="Aperçu du message"]').innerText());
+  ok(!/b[ée]n[ée]fice|co[uû]t/i.test(P3) && P3.includes('*VENTES : 18 780 500 Ar*') && P3.includes('9 824 500 Ar'), 'message sans le droit « prix d’achat » : ni bénéfice ni coût'); }
+await p.locator('.month-share').scrollIntoViewIfNeeded(); await shot('05-whatsapp-sans-cout');
 await b.close();
 console.log(fail ? `${fail} ÉCHEC(S)` : 'TOUT OK');
 process.exit(fail ? 1 : 0);

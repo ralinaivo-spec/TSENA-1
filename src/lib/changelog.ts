@@ -3,6 +3,7 @@
 export interface Release { date: string; items: string[] }
 export const CHANGELOG: Release[] = [
   { date: '2026-12-29', items: [
+    'Récapitulatifs → Mois : bouton « Envoyer par WhatsApp » (message déjà rédigé, aperçu, puis choix du contact ou du groupe ; « Copier »). Le message reprend les chiffres de l’écran : nom du mois, période et nombre de semaines, Ventes / Dépenses / Bénéfice en gras, calcul du bénéfice avec le coût des articles vendus, À verser et Remis au patron à part, une ligne par semaine, dépenses par catégorie et total ; « PROVISOIRE » en haut et sur la semaine en cours. Sans le droit « voir les prix d’achat » : ni bénéfice ni coût.',
     'Récapitulatifs → « Mois » : vous choisissez « Première semaine » et « Dernière semaine » (mêmes semaines lundi → samedi que la vue Semaine), ex. décembre = de la semaine du 30/11/2026 à celle du 28/12/2026 (5 semaines). La période exacte et le nombre de semaines sont affichés.',
     'En haut : Ventes, Dépenses (caisse commune) et Bénéfice (calcul du Rapport au patron : prix de revient, remises, toutes les dépenses, boost ; visible seulement avec le droit « voir les prix d’achat »). À part : À verser et Remis au patron (ce n’est pas le bénéfice).',
     'Tableau semaine par semaine (ventes, dépenses, bénéfice, à verser, remis, état ; toucher une semaine l’ouvre), ligne Total = somme exacte des semaines ; semaine en cours « En cours, provisoire » ; dépenses par catégorie sur la période.',

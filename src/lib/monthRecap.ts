@@ -93,3 +93,36 @@ export async function deleteMonth(id: string) {
   await save('settings', { id, deleted: true });
   await audit('Mois supprimé', `${s.name} : ${periodLabel(s.first, s.last)} (seul l’enregistrement de la période est supprimé ; ventes, dépenses et versements inchangés)`, 'settings', id);
 }
+
+const arT = (n: number) => { const v = Math.round(n); return v < 0 ? `− ${Math.abs(v).toLocaleString('fr-FR')} Ar` : `${v.toLocaleString('fr-FR')} Ar`; };
+const dShort = (ymd: string) => new Date(`${ymd}T12:00:00`).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+
+/** WhatsApp message of the month: exactly the figures of the screen. Without `withProfit`: no profit, no cost. */
+export function monthText(r: MonthRecap, o: { name?: string; company: string; withProfit: boolean; sender?: string }): string {
+  const n = r.weeks.length;
+  const cur = r.weeks.filter((w) => w.status === 'current');
+  const L: string[] = [];
+  L.push(`*${o.company}*`, `*Récapitulatif — ${o.name || 'Mois'}*`, `${periodLabel(r.first, r.last)} · ${n} semaine${n > 1 ? 's' : ''}`);
+  if (cur.length) L.push('', `⚠️ *PROVISOIRE : ${cur.map((w) => `la semaine du ${dShort(w.monday)} au ${dShort(w.saturday)}`).join(', ')} est en cours, les chiffres peuvent encore changer.*`);
+  L.push('', '━━━━━━━━━━━━━━━', `💰 *VENTES : ${arT(r.total.sales)}*`, `🧾 *DÉPENSES : ${arT(r.total.expenses)}*`);
+  if (o.withProfit) L.push(`📈 *BÉNÉFICE : ${arT(r.total.profit)}*`);
+  L.push('━━━━━━━━━━━━━━━');
+  if (o.withProfit) {
+    L.push('', '*Calcul du bénéfice*', `Ventes : ${arT(r.total.sales)}`, `− Coût des articles vendus : ${arT(r.total.cost)}`,
+      `− Dépenses${r.total.allExpenses !== r.total.expenses ? ' (toutes, caisse et Mobile Money)' : ''} : ${arT(r.total.allExpenses)}`);
+    if (r.total.boost) L.push(`− Boost Facebook : ${arT(r.total.boost)}`);
+    L.push(`= *Bénéfice : ${arT(r.total.profit)}*`);
+  }
+  const paidWeeks = r.weeks.filter((w) => w.paid != null);
+  L.push('', `*Versement au patron*${o.withProfit ? ' _(ce n’est pas le bénéfice)_' : ''}`, `• À verser (ventes − dépenses) : ${arT(r.total.rest)}`, `• Remis au patron : ${arT(r.total.paid)}${paidWeeks.length < n ? ` (${paidWeeks.length}/${n} semaine${n > 1 ? 's' : ''} versée${paidWeeks.length > 1 ? 's' : ''})` : ''}`);
+  L.push('', '*Semaine par semaine*');
+  for (const w of r.weeks) {
+    L.push(`• ${dShort(w.monday)} → ${dShort(w.saturday)}${w.status === 'current' ? ' *(PROVISOIRE, en cours)*' : ''} : ventes ${arT(w.sales)}, dépenses ${arT(w.expenses)}${o.withProfit ? `, bénéfice ${arT(w.profit)}` : ''}`);
+  }
+  L.push('', '*Dépenses par catégorie* _(caisse commune)_');
+  if (!r.categories.length) L.push('• Aucune dépense');
+  for (const c of r.categories) L.push(`• ${c.name} : ${arT(c.amount)}`);
+  L.push(`*Total des dépenses : ${arT(r.total.expenses)}*`);
+  if (o.sender) L.push('', `Envoyé par ${o.sender} le ${new Date().toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`);
+  return L.join('\n');
+}

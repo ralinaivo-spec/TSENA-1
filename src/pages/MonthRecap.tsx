@@ -2,12 +2,13 @@
 // une ligne par semaine (clic = ouvrir la semaine), dépenses par catégorie, périodes enregistrées, Excel et impression.
 import { useMemo, useState } from 'react';
 import { useTable } from '../lib/db';
+import { currentUser } from '../lib/auth';
 import { fmtAr } from '../lib/catalog';
 import { dayOf, mondayOf, today, ACCOUNTS, type CashMove } from '../lib/money';
 import { catName } from '../lib/payouts';
 import { useCompany } from '../lib/settings';
 import { sectionsDoc, type Section } from '../lib/recap';
-import { deleteMonth, monthRecap, overlaps, periodLabel, saveMonth, savedMonths, weekChoices, weekCount, weekLabel, type MonthRecap, type WeekLine } from '../lib/monthRecap';
+import { deleteMonth, monthRecap, monthText, overlaps, periodLabel, saveMonth, savedMonths, weekChoices, weekCount, weekLabel, type MonthRecap, type WeekLine } from '../lib/monthRecap';
 import { Badge, Button, Confirm, Modal, SelectField, TextField, fmtDate, toast } from '../ui/kit';
 import { Icon } from '../ui/icons';
 import { PrintDialog } from '../ui/print';
@@ -121,9 +122,9 @@ export function MonthRecapView({ withProfit, onOpenWeek }: { withProfit: boolean
           <div className="card stat stat-strong"><span className="small muted">Dépenses <span className="muted">(caisse commune)</span></span><strong className="stat-value num">{fmtAr(r.total.expenses)}</strong></div>
           {withProfit && <div className="card stat stat-strong"><span className="small muted">Bénéfice</span><strong className="stat-value num">{signed(Math.round(r.total.profit))}</strong></div>}
         </div>
-        {withProfit && <p className="small muted" style={{ marginTop: -4 }}>Bénéfice = ventes (remises et retours déduits) − prix de revient des articles − toutes les dépenses ({fmtAr(r.total.allExpenses)}) − boost ({fmtAr(r.total.boost)}), calculé comme dans Rapports → Rapport au patron, semaine par semaine.</p>}
+        {withProfit && <p className="small muted" style={{ marginTop: -4 }}>Bénéfice = ventes {fmtAr(r.total.sales)} (remises et retours déduits) − coût des articles vendus <strong>{fmtAr(r.total.cost)}</strong> − toutes les dépenses {fmtAr(r.total.allExpenses)}{r.total.boost ? <> − boost {fmtAr(r.total.boost)}</> : null}, calculé comme dans Rapports → Rapport au patron, semaine par semaine.</p>}
         <div className="card month-payout">
-          <h3>Versement au patron <span className="small muted">(ce n’est pas le bénéfice)</span></h3>
+          <h3>Versement au patron {withProfit && <span className="small muted">(ce n’est pas le bénéfice)</span>}</h3>
           <div className="month-payout-grid">
             <div><span className="small muted">À verser (ventes − dépenses)</span><strong className="num">{fmtAr(r.total.rest)}</strong></div>
             <div><span className="small muted">Remis au patron</span><strong className="num">{fmtAr(r.total.paid)}</strong></div>
@@ -165,6 +166,7 @@ export function MonthRecapView({ withProfit, onOpenWeek }: { withProfit: boolean
             </table></div>
           )}
         </div>
+        <MonthShare text={monthText(r, { name: loaded && !changed ? loaded.name : undefined, company: company.name, withProfit, sender: currentUser()?.fullName })} provisional={r.provisional} />
       </>}
 
       {saving && <SaveMonthModal id={saving.id} initialName={saving.name} first={first} last={last} onClose={() => setSaving(null)} onSaved={(id) => { setLoadedId(id); setSaving(null); }} />}
@@ -193,3 +195,22 @@ function SaveMonthModal({ id, initialName, first, last, onClose, onSaved }: { id
   );
 }
 
+
+/** Envoi WhatsApp du mois : message déjà rédigé, aperçu, puis WhatsApp s'ouvre pour choisir le contact ou le groupe. */
+function MonthShare({ text, provisional }: { text: string; provisional: boolean }) {
+  const [shown, setShown] = useState(false);
+  const href = `https://wa.me/?text=${encodeURIComponent(text)}`;
+  return (
+    <div className="card stack-s month-share">
+      <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <div><h2>Envoyer le récapitulatif du mois</h2><p className="small muted">Message déjà rédigé avec les chiffres de l’écran. Vérifiez l’aperçu, puis choisissez le contact ou le groupe dans WhatsApp.{provisional ? ' Le message indique « provisoire » (semaine en cours).' : ''}</p></div>
+        {!shown && <Button variant="ghost" onClick={() => setShown(true)}>Voir l’aperçu</Button>}
+      </div>
+      {shown && <pre className="recap-text" aria-label="Aperçu du message">{text}</pre>}
+      <div className="row">
+        <a className="btn btn-primary" href={href} target="_blank" rel="noreferrer" onClick={(e) => { if (!shown) { e.preventDefault(); setShown(true); toast('Vérifiez l’aperçu, puis touchez de nouveau « Envoyer par WhatsApp »'); } }}><Icon name="share" />Envoyer par WhatsApp</a>
+        <Button variant="ghost" onClick={async () => { try { await navigator.clipboard.writeText(text); toast('Message copié'); } catch { toast('Copie impossible sur cet appareil', 'error'); } }}>Copier</Button>
+      </div>
+    </div>
+  );
+}
