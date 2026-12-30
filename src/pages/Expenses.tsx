@@ -11,6 +11,7 @@ import {
   type AccountId, type CashMove, type FinanceCategory, type Freq, type Recurring, type Rhythm,
 } from '../lib/money';
 import { closedBy } from '../lib/closed';
+import { BossExpensesTab } from './BossExpenses';
 import { Help, Badge, Button, FilterSelect, Confirm, Empty, IconButton, Modal, PageHead, Req, SelectField, TextField, Toggle, fmtDate, fmtDateTime, navigate, toast, useRoute, useKeep } from '../ui/kit';
 import { Icon } from '../ui/icons';
 import { ListDates, PeriodPicker, defaultPeriod, inPeriod, type ListOrder, type Period } from '../ui/period';
@@ -18,6 +19,7 @@ import { SortTable, exportTables, type Col } from '../ui/table';
 
 const TABS = [
   { key: 'liste', label: 'Dépenses' },
+  { key: 'patron', label: 'Payées par le patron' },
   { key: 'fixes', label: 'Charges fixes' },
   { key: 'reglages', label: 'Catégories et types' },
 ];
@@ -37,6 +39,7 @@ export function ExpensesPage() {
       <DueCharges />
       <div className="tabs" role="tablist">{TABS.map((t) => <button key={t.key} role="tab" aria-selected={cur.key === t.key} onClick={() => navigate('/depenses/' + t.key)}>{t.label}</button>)}</div>
       {cur.key === 'liste' && <ExpenseList />}
+      {cur.key === 'patron' && <BossExpensesTab />}
       {cur.key === 'fixes' && <FixedCharges />}
       {cur.key === 'reglages' && <CatsAndTypes />}
       {adding && <ExpenseForm onClose={() => setAdding(false)} />}

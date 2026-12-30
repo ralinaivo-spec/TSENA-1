@@ -1,6 +1,7 @@
 // Menu « Import / Export » : tout ce qui s'importe ou s'exporte au même endroit.
 // Import : articles et stock (modèle par page), autres fichiers habituels. Export : un classeur Excel par sujet, ou tout en un.
 import { useState } from 'react';
+import { bossExpenses, type BossExpense } from '../lib/bossExpenses';
 import { useCan } from '../lib/auth';
 import { all, get } from '../lib/db';
 import { productVariants, stockOf, variantLabel, type Category, type Product, type Variant } from '../lib/catalog';
@@ -66,12 +67,16 @@ const SHEETS: { key: string; label: string; text: string; perm: string; build: (
     ] }],
   },
   {
-    key: 'depenses', label: 'Dépenses', text: 'Toutes les dépenses : date, catégorie, type, compte, montant, saisi par.', perm: 'treasury.view',
+    key: 'depenses', label: 'Dépenses', text: 'Toutes les dépenses : date, catégorie, type, compte, montant, saisi par ; et les dépenses payées par le patron (hors caisse).', perm: 'treasury.view',
     build: () => [{ name: 'Dépenses', rows: all<CashMove>('cashMoves').filter((m) => m.type === 'expense').sort((a, b) => a.at.localeCompare(b.at)), cols: [
       { key: 'd', label: 'Date', value: (m: CashMove) => d(m.at), width: 17 }, { key: 'l', label: 'Description', value: (m: CashMove) => m.label ?? '', width: 30 },
       { key: 'c', label: 'Catégorie', value: (m: CashMove) => cat(m.categoryId), width: 22 }, { key: 't', label: 'Type', value: (m: CashMove) => cat(m.typeId), width: 18 },
       { key: 'a', label: 'Compte', value: (m: CashMove) => ACCOUNTS[m.account as AccountId] ?? m.account, width: 16 }, { key: 'm', label: 'Montant', value: (m: CashMove) => -m.amount, money: true, total: true, width: 14 },
       { key: 'u', label: 'Saisi par', value: (m: CashMove) => m.userName ?? '', width: 16 },
+    ] }, { name: 'Payées par le patron', rows: bossExpenses(), cols: [
+      { key: 'd', label: 'Date', value: (e: BossExpense) => d(e.at), width: 17 }, { key: 'l', label: 'Description', value: (e: BossExpense) => e.label, width: 30 },
+      { key: 'c', label: 'Catégorie', value: (e: BossExpense) => cat(e.categoryId), width: 22 }, { key: 'r', label: 'Motif', value: (e: BossExpense) => e.reason, width: 30 },
+      { key: 'm', label: 'Montant', value: (e: BossExpense) => e.amount, money: true, total: true, width: 14 }, { key: 'u', label: 'Saisi par', value: (e: BossExpense) => e.userName ?? '', width: 16 },
     ] }],
   },
   {

@@ -1,6 +1,7 @@
 // Analyses : un « journal des ventes » ligne par ligne (même règle que les récapitulatifs), et les agrégats
 // pour le tableau de bord et les rapports (période, heure, jour, mois, article, client, vendeur, livreur…).
 import { all, get } from './db';
+import { bossExpenses } from './bossExpenses';
 import { stockOf, variantCost, incomingOf, type Category, type Product, type Purchase, type Variant } from './catalog';
 import { appliedDiscount, lineDiscount, returnDiscountGapRows, choicePreCounted, choiceSaleAt, choiceValues, dispatchDiscount, returnScale, isPickupZone, isWalkIn, sellingLines, type Courier, type Order } from './orders';
 import { dayOf, type CashMove, type FinanceCategory } from './money';
@@ -127,7 +128,10 @@ export function moneyOut(from?: string, to?: string) {
     if (m.type === 'expense') { expenses -= m.amount; const n = (m.categoryId && cats.get(m.categoryId)) || 'Sans catégorie'; byCat.set(n, (byCat.get(n) ?? 0) - m.amount); }
     if (m.type === 'income') incomes += m.amount;
   }
-  return { expenses, incomes, byCat: [...byCat.entries()].sort((a, b) => b[1] - a[1]) };
+  // Dépenses payées par le patron (hors caisse) : comptent dans le bénéfice, jamais dans les comptes.
+  let boss = 0;
+  for (const e of bossExpenses(from, to)) { boss += e.amount; expenses += e.amount; const n = `${cats.get(e.categoryId) || 'Sans catégorie'} (payée par le patron)`; byCat.set(n, (byCat.get(n) ?? 0) + e.amount); }
+  return { expenses, incomes, boss, byCat: [...byCat.entries()].sort((a, b) => b[1] - a[1]) };
 }
 
 // ---------- Découpage dans le temps ----------
@@ -167,6 +171,7 @@ export function series(lines: SaleLine[], from: string, to: string, bucket: Buck
     const p = m.get(keyOf(mv.at, d, new Date(mv.at).getHours()));
     if (p) p.expenses -= mv.amount;
   }
+  for (const e of bossExpenses(from, to)) { const d = dayOf(e.at); const p = m.get(keyOf(e.at, d, new Date(e.at).getHours())); if (p) p.expenses += e.amount; }
   return [...m.values()].map(({ seen, ...p }) => p);
 }
 

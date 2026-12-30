@@ -7,6 +7,7 @@ import { fmtAr } from '../lib/catalog';
 import { ACCOUNTS, addDays, dayOf, mondayOf, today, type AccountId, type CashMove } from '../lib/money';
 import { cancelPayout, catName, grid, monthly, payoutOf, payouts, unpaidWeeks, usdRate, validatePayout, weekOf, type Grid } from '../lib/payouts';
 import type { Payout } from '../lib/closed';
+import { bossExpenses } from '../lib/bossExpenses';
 import { Badge, Button, Empty, Modal, SelectField, TextField, fmtDate, fmtDateTime, toast } from '../ui/kit';
 import { exportTables, type Col } from '../ui/table';
 
@@ -24,6 +25,10 @@ export function WeekGrid({ monday, withProfit }: { monday: string; withProfit: b
   const boostAr = (id: string) => (g.boostUsd[id] ?? 0) * rate;
   const totalBoost = pages.reduce((t, p) => t + boostAr(p.id), 0);
   const totalCost = pages.reduce((t, p) => t + (g.cost[p.id] ?? 0), 0);
+  // Dépenses payées par le patron (hors caisse) : seulement dans le bénéfice, jamais dans « Reste » ni le versement.
+  const boss = bossExpenses(w.start, w.end);
+  const bossByDay = Object.fromEntries(w.days.map((d) => [d, boss.filter((e) => dayOf(e.at) === d).reduce((t, e) => t + e.amount, 0)]));
+  const bossTotal = boss.reduce((t, e) => t + e.amount, 0);
   const exportXlsx = () => {
     type R = { label: string; vals: Record<string, number>; exp: number; rest: number; total: number };
     const rows: R[] = [
@@ -31,6 +36,8 @@ export function WeekGrid({ monday, withProfit }: { monday: string; withProfit: b
       { label: 'TOTAL', vals: g.pageTotals, total: g.salesTotal, exp: g.expensesTotal, rest: g.rest },
       { label: 'Boost (Ar)', vals: Object.fromEntries(pages.map((p) => [p.id, boostAr(p.id)])), total: totalBoost, exp: 0, rest: 0 },
       ...(withProfit ? [{ label: 'Bénéfice (ventes − coût − boost)', vals: Object.fromEntries(pages.map((p) => [p.id, (g.pageTotals[p.id] ?? 0) - (g.cost[p.id] ?? 0) - boostAr(p.id)])), total: g.salesTotal - totalCost - totalBoost, exp: 0, rest: 0 }] : []),
+      ...(bossTotal ? [{ label: 'Dépenses payées par le patron (hors caisse)', vals: {}, total: 0, exp: bossTotal, rest: 0 }] : []),
+      ...(withProfit ? [{ label: 'Bénéfice net (ventes − coût − boost − dépenses de la caisse − dépenses payées par le patron)', vals: {}, total: Math.round(g.salesTotal - totalCost - totalBoost - g.expensesTotal - bossTotal), exp: 0, rest: 0 }] : []),
     ];
     const cols: Col<R>[] = [
       { key: 'l', label: 'Jour', value: (r) => r.label, width: 30 },
@@ -47,7 +54,15 @@ export function WeekGrid({ monday, withProfit }: { monday: string; withProfit: b
       { key: 'a', label: 'Compte', value: (m) => ACCOUNTS[m.account], width: 16 },
       { key: 'm', label: 'Montant', value: (m) => -m.amount, money: true, width: 14 },
     ];
-    exportTables(`semaine_${w.start}.xlsx`, [{ name: 'Semaine', cols, rows }, { name: 'Dépenses', cols: ecols, rows: g.expenseMoves }]);
+    type B = (typeof boss)[number];
+    const bcols: Col<B>[] = [
+      { key: 'd', label: 'Date', value: (e) => dayOf(e.at), width: 12 },
+      { key: 'c', label: 'Catégorie', value: (e) => catName(e.categoryId) ?? '', width: 24 },
+      { key: 'l', label: 'Description', value: (e) => e.label, width: 34 },
+      { key: 'r', label: 'Motif', value: (e) => e.reason, width: 34 },
+      { key: 'm', label: 'Montant', value: (e) => e.amount, money: true, width: 14 },
+    ];
+    exportTables(`semaine_${w.start}.xlsx`, [{ name: 'Semaine', cols, rows }, { name: 'Dépenses', cols: ecols, rows: g.expenseMoves }, ...(boss.length ? [{ name: 'Payées par le patron', cols: bcols, rows: boss }] : [])]);
   };
   return (
     <div className="card card-flush">
@@ -69,7 +84,9 @@ export function WeekGrid({ monday, withProfit }: { monday: string; withProfit: b
               </tr>); })}
             <tr className="t-total"><td>Total des ventes</td>{w.days.map((d) => <td key={d} className="t-num">{fmtAr(g.dayTotals[d])}</td>)}<td className="t-num">{fmtAr(g.salesTotal)}</td>{totalBoost > 0 && <td className="t-num">{fmtAr(Math.round(totalBoost))}</td>}{withProfit && <td className="t-num">{fmtAr(Math.round(g.salesTotal - totalCost - totalBoost))}</td>}</tr>
             <tr><td>Dépenses</td>{w.days.map((d) => <td key={d} className="t-num neg">{g.expensesByDay[d] ? `− ${fmtAr(g.expensesByDay[d])}` : '—'}</td>)}<td className="t-num neg">{g.expensesTotal ? `− ${fmtAr(g.expensesTotal)}` : '—'}</td>{totalBoost > 0 && <td />}{withProfit && <td className="t-num neg">{g.expensesTotal ? `− ${fmtAr(g.expensesTotal)}` : '—'}</td>}</tr>
-            <tr className="t-total"><td>Reste <span className="small muted">(ventes − dépenses)</span></td>{w.days.map((d) => <td key={d} className="t-num">{fmtAr(g.dayTotals[d] - g.expensesByDay[d])}</td>)}<td className="t-num"><strong>{fmtAr(g.rest)}</strong></td>{totalBoost > 0 && <td />}{withProfit && <td className="t-num" title="Bénéfice net : ventes − coût − boost − dépenses"><strong>{fmtAr(Math.round(g.salesTotal - totalCost - totalBoost - g.expensesTotal))}</strong></td>}</tr>
+            <tr className="t-total"><td>Reste <span className="small muted">(ventes − dépenses de la caisse)</span></td>{w.days.map((d) => <td key={d} className="t-num">{fmtAr(g.dayTotals[d] - g.expensesByDay[d])}</td>)}<td className="t-num"><strong>{fmtAr(g.rest)}</strong></td>{totalBoost > 0 && <td />}{withProfit && <td className="t-num" title="Bénéfice net : ventes − coût − boost − dépenses">{bossTotal ? fmtAr(Math.round(g.salesTotal - totalCost - totalBoost - g.expensesTotal)) : <strong>{fmtAr(Math.round(g.salesTotal - totalCost - totalBoost - g.expensesTotal))}</strong>}</td>}</tr>
+            {bossTotal > 0 && <tr className="boss-row"><td>Dépenses payées par le patron <span className="small muted">(hors caisse : pas dans le reste ni le versement)</span></td>{w.days.map((d) => <td key={d} className="t-num neg">{bossByDay[d] ? `− ${fmtAr(bossByDay[d])}` : '—'}</td>)}<td className="t-num neg">− {fmtAr(bossTotal)}</td>{totalBoost > 0 && <td />}{withProfit && <td className="t-num neg">− {fmtAr(bossTotal)}</td>}</tr>}
+            {bossTotal > 0 && withProfit && <tr className="t-total"><td>Bénéfice net <span className="small muted">(après les dépenses payées par le patron)</span></td>{w.days.map((d) => <td key={d} />)}<td />{totalBoost > 0 && <td />}<td className="t-num"><strong>{fmtAr(Math.round(g.salesTotal - totalCost - totalBoost - g.expensesTotal - bossTotal))}</strong></td></tr>}
           </tbody>
         </table></div>
       )}

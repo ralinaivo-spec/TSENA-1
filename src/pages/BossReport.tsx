@@ -20,7 +20,7 @@ const pctTxt = (n: number) => (n * 100).toLocaleString('fr-FR', { maximumFractio
 export const reportKey = (kind: PKind, from: string) => `${kind}:${from}`;
 
 export function BossReport() {
-  useTable('orders'); useTable('cashMoves'); useTable('stockMoves'); useTable('variants'); useTable('boostReadings'); useTable('categories');
+  const wS = useTable('settings'); const wO = useTable('orders'); const wC = useTable('cashMoves'); useTable('stockMoves'); useTable('variants'); useTable('boostReadings'); useTable('categories');
   const company = useCompany();
   const route = useRoute();
   const q = new URLSearchParams(route.split('?')[1] ?? '');
@@ -30,7 +30,7 @@ export function BossReport() {
   const per = periodOf(kind, anchor, custom);
   const prevNav = shiftAnchor(kind, anchor, -1, custom);
   const prevPer = periodOf(kind, prevNav.anchor, prevNav.custom ?? custom);
-  const r = useMemo(() => bossReport(per.from, per.to), [per.from, per.to]);
+  const r = useMemo(() => bossReport(per.from, per.to), [per.from, per.to, wS, wO, wC]);
   const p = useMemo(() => bossReport(prevPer.from, prevPer.to), [prevPer.from, prevPer.to]);
   const sent = useMeta<Record<string, string>>('reportSent', {});
   const key = reportKey(kind, per.from);

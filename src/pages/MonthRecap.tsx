@@ -45,13 +45,15 @@ export function MonthRecapView({ withProfit, onOpenWeek }: { withProfit: boolean
 
   const exportXlsx = () => {
     if (!r) return;
-    type R = { label: string; sales: number; expenses: number; profit: number; rest: number; paid: number | null; state: string };
-    const rows: R[] = [...r.weeks.map((w) => ({ label: w.label, sales: w.sales, expenses: w.expenses, profit: w.profit, rest: w.rest, paid: w.paid, state: STATUS[w.status].label })),
-      { label: 'TOTAL', sales: r.total.sales, expenses: r.total.expenses, profit: r.total.profit, rest: r.total.rest, paid: r.total.paid, state: r.provisional ? 'Provisoire (semaine en cours)' : '' }];
+    type R = { label: string; sales: number; expenses: number; boss: number; profit: number; rest: number; paid: number | null; state: string };
+    const rows: R[] = [...r.weeks.map((w) => ({ label: w.label, sales: w.sales, expenses: w.expenses, boss: w.boss, profit: w.profit, rest: w.rest, paid: w.paid, state: STATUS[w.status].label })),
+      { label: 'TOTAL', sales: r.total.sales, expenses: r.total.expenses, boss: r.total.boss, profit: r.total.profit, rest: r.total.rest, paid: r.total.paid, state: r.provisional ? 'Provisoire (semaine en cours)' : '' }];
     const cols: Col<R>[] = [
       { key: 'w', label: 'Semaine', value: (x) => x.label, width: 40 },
       { key: 's', label: 'Ventes', value: (x) => Math.round(x.sales), money: true, width: 16 },
-      { key: 'e', label: 'Dépenses (caisse commune)', value: (x) => Math.round(x.expenses), money: true, width: 18 },
+      { key: 'e', label: 'Dépenses de la caisse', value: (x) => Math.round(x.expenses), money: true, width: 18 },
+      { key: 'pb', label: 'Dépenses payées par le patron', value: (x) => Math.round(x.boss), money: true, width: 18 },
+      { key: 'te', label: 'Total des dépenses', value: (x) => Math.round(x.expenses + x.boss), money: true, width: 16 },
       ...(withProfit ? [{ key: 'b', label: 'Bénéfice', value: (x: R) => Math.round(x.profit), money: true, width: 16 }] : []),
       { key: 'r', label: 'À verser', value: (x) => Math.round(x.rest), money: true, width: 16 },
       { key: 'p', label: 'Remis au patron', value: (x) => (x.paid == null ? '' : Math.round(x.paid)), money: true, width: 16 },
@@ -67,14 +69,26 @@ export function MonthRecapView({ withProfit, onOpenWeek }: { withProfit: boolean
       { key: 'm', label: 'Montant', value: (m) => -m.amount, money: true, width: 14 },
     ];
     const safe = (loaded && !changed ? loaded.name : `mois_${first}_${last}`).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_');
-    exportTables(`${safe}.xlsx`, [{ name: 'Semaines', cols, rows }, { name: 'Dépenses par catégorie', cols: ccols, rows: [...r.categories, { name: 'TOTAL', amount: r.total.expenses }] }, { name: 'Dépenses', cols: ecols, rows: r.expenseMoves }]);
+    exportTables(`${safe}.xlsx`, [{ name: 'Semaines', cols, rows }, { name: 'Dépenses par catégorie', cols: ccols, rows: [...r.categories, { name: 'TOTAL', amount: r.total.expenses }] }, { name: 'Dépenses', cols: ecols, rows: r.expenseMoves },
+      ...(r.bossMoves.length ? [{ name: 'Payées par le patron', cols: [
+        { key: 'd', label: 'Date', value: (e: (typeof r.bossMoves)[number]) => dayOf(e.at), width: 12 },
+        { key: 'c', label: 'Catégorie', value: (e: (typeof r.bossMoves)[number]) => catName(e.categoryId) ?? '', width: 24 },
+        { key: 'l', label: 'Description', value: (e: (typeof r.bossMoves)[number]) => e.label, width: 34 },
+        { key: 'r', label: 'Motif', value: (e: (typeof r.bossMoves)[number]) => e.reason, width: 34 },
+        { key: 'm', label: 'Montant', value: (e: (typeof r.bossMoves)[number]) => e.amount, money: true, width: 14 },
+      ] as Col<(typeof r.bossMoves)[number]>[], rows: r.bossMoves }, { name: 'Patron par catégorie', cols: ccols, rows: [...r.bossCategories, { name: 'TOTAL', amount: r.total.boss }] }] : [])]);
   };
 
   const sections = (): Section[] => {
     if (!r) return [];
     const s: Section[] = [{ title: 'Totaux', lines: [
       { label: 'Ventes', value: fmtAr(r.total.sales), strong: true },
-      { label: 'Dépenses (caisse commune)', value: fmtAr(r.total.expenses), strong: true },
+      ...(r.total.boss ? [
+        { label: 'Dépenses de la caisse', value: fmtAr(r.total.expenses), strong: true },
+        { label: 'Dépenses payées par le patron', value: fmtAr(r.total.boss), strong: true },
+        { label: 'Total des dépenses', value: fmtAr(r.total.expenses + r.total.boss), strong: true },
+      ] : [{ label: 'Dépenses (caisse commune)', value: fmtAr(r.total.expenses), strong: true }]),
+      ...(withProfit ? [{ label: 'Coût des articles vendus', value: fmtAr(r.total.cost) }] : []),
       ...(withProfit ? [{ label: 'Bénéfice', value: signed(Math.round(r.total.profit)), strong: true }] : []),
       { label: 'À verser (ventes − dépenses)', value: fmtAr(r.total.rest) },
       { label: 'Remis au patron', value: fmtAr(r.total.paid) },
@@ -82,10 +96,12 @@ export function MonthRecapView({ withProfit, onOpenWeek }: { withProfit: boolean
     s.push({ title: 'Semaines', lines: r.weeks.flatMap((w) => [
       { label: `${w.label} — ${STATUS[w.status].label}`, value: '', strong: true },
       { label: 'Ventes', value: fmtAr(w.sales), sub: true }, { label: 'Dépenses', value: fmtAr(w.expenses), sub: true },
+      ...(w.boss ? [{ label: 'Payées par le patron', value: fmtAr(w.boss), sub: true }] : []),
       ...(withProfit ? [{ label: 'Bénéfice', value: signed(Math.round(w.profit)), sub: true }] : []),
       { label: 'À verser', value: fmtAr(w.rest), sub: true }, { label: 'Remis', value: w.paid == null ? '—' : fmtAr(w.paid), sub: true },
     ]) });
-    s.push({ title: 'Dépenses par catégorie', lines: [...r.categories.map((c) => ({ label: c.name, value: fmtAr(c.amount) })), { label: 'Total', value: fmtAr(r.total.expenses), strong: true }] });
+    s.push({ title: r.total.boss ? 'Dépenses de la caisse par catégorie' : 'Dépenses par catégorie', lines: [...r.categories.map((c) => ({ label: c.name, value: fmtAr(c.amount) })), { label: 'Total', value: fmtAr(r.total.expenses), strong: true }] });
+    if (r.total.boss) s.push({ title: 'Dépenses payées par le patron (hors caisse)', lines: [...r.bossCategories.map((c) => ({ label: c.name, value: fmtAr(c.amount) })), { label: 'Sous-total patron', value: fmtAr(r.total.boss), strong: true }, { label: 'Total des dépenses', value: fmtAr(r.total.expenses + r.total.boss), strong: true }] });
     return s;
   };
 
@@ -119,10 +135,12 @@ export function MonthRecapView({ withProfit, onOpenWeek }: { withProfit: boolean
       {r && <>
         <div className="stat-grid month-totals">
           <div className="card stat stat-strong"><span className="small muted">Ventes</span><strong className="stat-value num">{fmtAr(r.total.sales)}</strong></div>
-          <div className="card stat stat-strong"><span className="small muted">Dépenses <span className="muted">(caisse commune)</span></span><strong className="stat-value num">{fmtAr(r.total.expenses)}</strong></div>
+          <div className="card stat stat-strong"><span className="small muted">{r.total.boss ? 'Dépenses de la caisse' : <>Dépenses <span className="muted">(caisse commune)</span></>}</span><strong className="stat-value num">{fmtAr(r.total.expenses)}</strong></div>
+          {r.total.boss > 0 && <div className="card stat stat-strong"><span className="small muted">Dépenses payées par le patron <span className="muted">(hors caisse)</span></span><strong className="stat-value num">{fmtAr(r.total.boss)}</strong></div>}
           {withProfit && <div className="card stat stat-strong"><span className="small muted">Bénéfice</span><strong className="stat-value num">{signed(Math.round(r.total.profit))}</strong></div>}
         </div>
-        {withProfit && <p className="small muted" style={{ marginTop: -4 }}>Bénéfice = ventes {fmtAr(r.total.sales)} (remises et retours déduits) − coût des articles vendus <strong>{fmtAr(r.total.cost)}</strong> − toutes les dépenses {fmtAr(r.total.allExpenses)}{r.total.boost ? <> − boost {fmtAr(r.total.boost)}</> : null}, calculé comme dans Rapports → Rapport au patron, semaine par semaine.</p>}
+        {r.total.boss > 0 && <p className="month-total-exp"><strong>Total des dépenses : {fmtAr(r.total.expenses + r.total.boss)}</strong> <span className="small muted">(caisse {fmtAr(r.total.expenses)} + payées par le patron {fmtAr(r.total.boss)}). Les dépenses payées par le patron ne changent ni « À verser » ni le versement.</span></p>}
+        {withProfit && <p className="small muted" style={{ marginTop: -4 }}>Bénéfice = ventes {fmtAr(r.total.sales)} (remises et retours déduits) − coût des articles vendus <strong>{fmtAr(r.total.cost)}</strong> − toutes les dépenses {fmtAr(r.total.allExpenses)}{r.total.boss ? <> (dont payées par le patron {fmtAr(r.total.boss)})</> : null}{r.total.boost ? <> − boost {fmtAr(r.total.boost)}</> : null}, calculé comme dans Rapports → Rapport au patron, semaine par semaine.</p>}
         <div className="card month-payout">
           <h3>Versement au patron {withProfit && <span className="small muted">(ce n’est pas le bénéfice)</span>}</h3>
           <div className="month-payout-grid">
@@ -142,20 +160,20 @@ export function MonthRecapView({ withProfit, onOpenWeek }: { withProfit: boolean
                 <tr key={w.monday} className="row-link" tabIndex={0} role="link" aria-label={`Ouvrir la ${w.label.toLowerCase()}`} onClick={() => onOpenWeek(w.monday)} onKeyDown={(e) => e.key === 'Enter' && onOpenWeek(w.monday)}>
                   <td data-label="Semaine"><a href={`#/recapitulatif`} onClick={(e) => { e.preventDefault(); onOpenWeek(w.monday); }}>{fmtDate(w.monday)}&nbsp;→ {fmtDate(w.saturday)}</a></td>
                   <td className="t-num" data-label="Ventes">{fmtAr(w.sales)}</td>
-                  <td className="t-num neg" data-label="Dépenses">{w.expenses ? `− ${fmtAr(w.expenses)}` : '—'}</td>
+                  <td className="t-num neg" data-label="Dépenses">{w.expenses ? `− ${fmtAr(w.expenses)}` : '—'}{w.boss ? <div className="small">+ patron − {fmtAr(w.boss)}</div> : null}</td>
                   {withProfit && <td className={`t-num ${w.profit < 0 ? 'neg' : 'pos'}`} data-label="Bénéfice">{signed(Math.round(w.profit))}</td>}
                   <td className="t-num" data-label="À verser"><strong>{fmtAr(w.rest)}</strong></td>
                   <td className="t-num" data-label="Remis">{w.paid == null ? '—' : fmtAr(w.paid)}</td>
                   <td data-label="État"><Badge tone={STATUS[w.status].tone}>{STATUS[w.status].label}</Badge></td>
                 </tr>
               ))}
-              <tr className="t-total"><td>Total ({n} sem.){r.provisional ? <div className="small muted">provisoire</div> : null}</td><td className="t-num" data-label="Ventes">{fmtAr(r.total.sales)}</td><td className="t-num" data-label="Dépenses">{r.total.expenses ? `− ${fmtAr(r.total.expenses)}` : '—'}</td>{withProfit && <td className="t-num" data-label="Bénéfice">{signed(Math.round(r.total.profit))}</td>}<td className="t-num" data-label="À verser"><strong>{fmtAr(r.total.rest)}</strong></td><td className="t-num" data-label="Remis">{fmtAr(r.total.paid)}</td><td className="month-empty" /></tr>
+              <tr className="t-total"><td>Total ({n} sem.){r.provisional ? <div className="small muted">provisoire</div> : null}</td><td className="t-num" data-label="Ventes">{fmtAr(r.total.sales)}</td><td className="t-num" data-label="Dépenses">{r.total.expenses ? `− ${fmtAr(r.total.expenses)}` : '—'}{r.total.boss ? <div className="small">+ patron − {fmtAr(r.total.boss)}</div> : null}</td>{withProfit && <td className="t-num" data-label="Bénéfice">{signed(Math.round(r.total.profit))}</td>}<td className="t-num" data-label="À verser"><strong>{fmtAr(r.total.rest)}</strong></td><td className="t-num" data-label="Remis">{fmtAr(r.total.paid)}</td><td className="month-empty" /></tr>
             </tbody>
           </table></div>
         </div>
 
         <div className="card card-flush">
-          <div className="card-pad row-between"><h2>Dépenses par catégorie</h2><strong className="num">{fmtAr(r.total.expenses)}</strong></div>
+          <div className="card-pad row-between"><h2>{r.total.boss ? 'Dépenses de la caisse par catégorie' : 'Dépenses par catégorie'}</h2><strong className="num">{fmtAr(r.total.expenses)}</strong></div>
           {r.categories.length === 0 ? <p className="card-pad small muted">Aucune dépense de la caisse commune sur la période.</p> : (
             <div className="table-wrap"><table className="table">
               <thead><tr><th>Catégorie</th><th className="t-num">Montant</th><th className="t-num">Part</th></tr></thead>
@@ -165,6 +183,16 @@ export function MonthRecapView({ withProfit, onOpenWeek }: { withProfit: boolean
               </tbody>
             </table></div>
           )}
+          {r.total.boss > 0 && <>
+            <div className="card-pad row-between"><h3>Dépenses payées par le patron <span className="small muted">(hors caisse)</span></h3><strong className="num">{fmtAr(r.total.boss)}</strong></div>
+            <div className="table-wrap"><table className="table">
+              <thead><tr><th>Catégorie</th><th className="t-num">Montant</th></tr></thead>
+              <tbody>
+                {r.bossCategories.map((c) => <tr key={c.name}><td>{c.name}</td><td className="t-num">{fmtAr(c.amount)}</td></tr>)}
+                <tr className="t-total"><td>Total des dépenses (caisse + patron)</td><td className="t-num">{fmtAr(r.total.expenses + r.total.boss)}</td></tr>
+              </tbody>
+            </table></div>
+          </>}
         </div>
         <MonthShare text={monthText(r, { name: loaded && !changed ? loaded.name : undefined, company: company.name, withProfit, sender: currentUser()?.fullName })} provisional={r.provisional} />
       </>}

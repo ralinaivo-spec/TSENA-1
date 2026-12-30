@@ -3,6 +3,7 @@
 // versé au patron, boost, coût des articles vendus, bénéfice net, valeur du stock en fin de période.
 // Les lignes sont regroupées avec un sous-total (jours → semaine, semaines → mois, mois → année).
 import { all, get } from './db';
+import { bossExpenses } from './bossExpenses';
 import { salesLedger } from './analytics';
 import { rootOf } from './scope';
 import { addDays, dayOf, mondayOf, type CashMove } from './money';
@@ -90,6 +91,7 @@ export function globalRecap(from: string, to: string, gran: Gran): Recap {
   for (const [k, s] of seenOrders) rows.get(k)!.orders = s.size;
   // Dépenses (toutes les dépenses enregistrées, comme le tableau de bord et le rapport au patron).
   for (const m of all<CashMove>('cashMoves')) { if (m.type !== 'expense') continue; const d = dayOf(m.at); if (d < from || d > to) continue; const r = row(d); if (r) r.expenses -= m.amount; }
+  for (const e of bossExpenses(from, to)) { const r = row(dayOf(e.at)); if (r) r.expenses += e.amount; } // payées par le patron (hors caisse)
   // Versements au patron : le jour du versement en vue « Jour », sinon la semaine versée.
   for (const p of all<Payout>('payouts')) { if (p.status !== 'paid') continue; const d = gran === 'day' ? dayOf(p.at) : p.weekStart; if (d < from || d > to) continue; const r = row(d); if (r) r.paid += p.amount; }
   // Boost : dépense du jour = saisie cumulée − saisie précédente (voir readingDelta), convertie en ariary, par page.

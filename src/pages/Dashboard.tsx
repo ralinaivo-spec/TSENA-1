@@ -175,7 +175,7 @@ function ManagerMore() { return <ManagerBoard part="more" />; }
 function ManagerBoard({ part }: { part: 'summary' | 'sales' | 'money' | 'chart' | 'more' }) {
   const can = useCan();
   const cost = can('costs.view');
-  const orders = useTable<Order>('orders'); const moves = useTable('cashMoves'); useTable('variants'); useTable('stockMoves'); useTable('purchases'); useTable('courierSettlements');
+  useTable('settings'); const orders = useTable<Order>('orders'); const moves = useTable('cashMoves'); useTable('variants'); useTable('stockMoves'); useTable('purchases'); useTable('courierSettlements');
   const couriers = useTable<Courier>('couriers');
   const [period, setPeriod] = usePeriod();
   const from = period.from ?? '2000-01-01', to = period.to ?? todayYmd();

@@ -2,6 +2,11 @@
 // La plus récente en premier. `date` : AAAA-MM-JJ.
 export interface Release { date: string; items: string[] }
 export const CHANGELOG: Release[] = [
+  { date: '2026-12-30', items: [
+    'Dépenses → onglet « Payées par le patron » : une dépense payée par le patron lui-même (hors caisse), ex. oubliée dans une semaine déjà versée. Possible même dans une semaine versée (les dépenses normales y restent bloquées). Réservé à l’Administrateur / Gérant : date, catégorie, montant, description et motif obligatoires ; correction et suppression avec motif ; tout est noté au journal.',
+    'Aucun effet sur les soldes (caisse, MVola, Orange, Airtel, banque), la Caisse du jour, « À verser », « Remis », l’écart ni le versement enregistré : la semaine reste clôturée. Elle compte dans le bénéfice à sa date : tableau de la semaine, Mois, Rapport au patron, Bénéfice et perte, Récap global, Excel, impression et WhatsApp.',
+    'Mois et WhatsApp : « Dépenses de la caisse », « Dépenses payées par le patron » et « Total des dépenses » séparés, avec les catégories des deux ; « À verser » = ventes − dépenses de la caisse seulement. Avertissement (non bloquant) si une dépense de même montant et même catégorie existe déjà dans la semaine.',
+  ] },
   { date: '2026-12-29', items: [
     'Récapitulatifs → Mois : bouton « Envoyer par WhatsApp » (message déjà rédigé, aperçu, puis choix du contact ou du groupe ; « Copier »). Le message reprend les chiffres de l’écran : nom du mois, période et nombre de semaines, Ventes / Dépenses / Bénéfice en gras, calcul du bénéfice avec le coût des articles vendus, À verser et Remis au patron à part, une ligne par semaine, dépenses par catégorie et total ; « PROVISOIRE » en haut et sur la semaine en cours. Sans le droit « voir les prix d’achat » : ni bénéfice ni coût.',
     'Récapitulatifs → « Mois » : vous choisissez « Première semaine » et « Dernière semaine » (mêmes semaines lundi → samedi que la vue Semaine), ex. décembre = de la semaine du 30/11/2026 à celle du 28/12/2026 (5 semaines). La période exacte et le nombre de semaines sont affichés.',

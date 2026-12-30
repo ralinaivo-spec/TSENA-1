@@ -397,6 +397,15 @@ Inspiré du cahier Excel « Recette et Dépense » (onglets RECAP JOURNALIER / H
 - Dans la cloche, les notifications reportées montrent leur **heure de retour** et peuvent être réaffichées.
 - Chacun ne voit que ce qui concerne ses droits. Le report est propre à chaque appareil.
 
+### 9 bis.1 Dépenses payées par le patron (hors caisse) *(30/12/2026)*
+Dépenses → onglet **« Payées par le patron »**. Pour une dépense que le patron a payée lui-même, par exemple oubliée dans une semaine déjà versée.
+- **Saisie** réservée à l'**Administrateur / Gérant** (et super-admin) : date, catégorie, montant, description et **motif** obligatoires ; possible **même dans une semaine déjà versée** (les dépenses normales y restent bloquées) ; pas de date future. **Correction** et **suppression** avec motif. Journal : ajout, correction (ancien → nouveau) et suppression, avec qui et quand.
+- **Doublon** : avertissement (non bloquant) si une dépense de même montant et de même catégorie existe déjà dans la semaine (caisse ou patron).
+- **Aucun effet** sur les soldes (caisse, MVola, Orange, Airtel, banque), la Caisse du jour, « À verser », « Remis », l'écart ni le versement enregistré : la semaine reste clôturée.
+- **Compte dans le bénéfice à sa date** : tableau de la semaine (ligne à part, puis « Bénéfice net après les dépenses payées par le patron »), Mois, Rapport au patron, Bénéfice et perte, Récap global, tableau de bord, Excel, impression, WhatsApp.
+- **Mois et WhatsApp** : « Dépenses de la caisse », « Dépenses payées par le patron » et « Total des dépenses » séparés, catégories des deux ; **À verser = ventes − dépenses de la caisse** seulement.
+- Rangées dans la table synchronisée des paramètres (aucune mise à niveau de la base sur les appareils ; un appareil pas encore à jour les garde sans les compter). Dimanche : hors des semaines lundi → samedi (Mois, versement) mais compté dans les rapports par date.
+
 ## 10 bis. Boosts publicitaires *(ajout du 08/10/2026)*
 
 Menu **Ventes → Boosts pub** (droits « Saisir les résultats des boosts » pour les vendeurs, « Voir le suivi et l’analyse des boosts » pour le propriétaire).

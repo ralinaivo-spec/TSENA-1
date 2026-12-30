@@ -17,7 +17,7 @@ const fmtD = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR'
 const DEFAULT_PERIOD: Record<Gran, Period['key']> = { day: 'month', week: 'month', month: 'year', year: 'all' };
 
 export function GlobalRecap() {
-  const w1 = useTable('orders'), w2 = useTable('cashMoves'), w3 = useTable('payouts'), w4 = useTable('boostReadings'), w5 = useTable('stockMoves'); useTable('categories'); useTable('variants');
+  const w1 = useTable('orders'), w2 = useTable('cashMoves'), wS = useTable('settings'), w3 = useTable('payouts'), w4 = useTable('boostReadings'), w5 = useTable('stockMoves'); useTable('categories'); useTable('variants');
   const can = useCan();
   const withCost = can('costs.view');
   const [gran, setGran] = useState<Gran>('day');
@@ -28,8 +28,8 @@ export function GlobalRecap() {
   const today = todayYmd();
   const from = period.key === 'all' || !period.from ? firstActivity() : period.from;
   const to = period.to && period.to < today ? period.to : today;
-  const rc = useMemo(() => globalRecap(from, to, gran), [from, to, gran, w1, w2, w3, w4, w5]);
-  const prevR = useMemo(() => { const p = previousPeriod(from, to); return globalRecap(p.from, p.to, 'year').total; }, [from, to, w1, w2]);
+  const rc = useMemo(() => globalRecap(from, to, gran), [from, to, gran, w1, w2, wS, w3, w4, w5]);
+  const prevR = useMemo(() => { const p = previousPeriod(from, to); return globalRecap(p.from, p.to, 'year').total; }, [from, to, w1, w2, wS]);
   const t = rc.total;
   const best = [...rc.pages].sort((a, b) => (t.pages[b.id] ?? 0) - (t.pages[a.id] ?? 0))[0];
   const showGroupTotals = gran !== 'year';

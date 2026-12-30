@@ -37,7 +37,7 @@ const range = (p: Period) => ({ from: p.from ?? '2000-01-01', to: p.to ?? today(
 export function ReportsPage() {
   const can = useCan();
   const route = useRoute();
-  useTable('orders'); useTable('cashMoves'); useTable('variants'); useTable('products'); useTable('stockMoves'); useTable('purchases'); useTable('courierSettlements');
+  useTable('settings'); useTable('orders'); useTable('cashMoves'); useTable('variants'); useTable('products'); useTable('stockMoves'); useTable('purchases'); useTable('courierSettlements');
   const [period, setPeriod] = useState<Period>(defaultPeriod('today'));
   const seg0 = route.split('?')[0].split('/')[2]; const seg = seg0 === 'mensuel' ? 'global' : seg0;
   const cur = TABS.find((t) => t.key === seg) ?? TABS[0];
