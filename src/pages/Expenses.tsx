@@ -12,6 +12,8 @@ import {
 } from '../lib/money';
 import { closedBy } from '../lib/closed';
 import { BossExpensesTab } from './BossExpenses';
+import { QuickExpenses } from './QuickExpenses';
+import { alreadyEntered, labelSuggestions, topHabits, type Habit } from '../lib/expenseHabits';
 import { Help, Badge, Button, FilterSelect, Confirm, Empty, IconButton, Modal, PageHead, Req, SelectField, TextField, Toggle, fmtDate, fmtDateTime, navigate, toast, useRoute, useKeep } from '../ui/kit';
 import { Icon } from '../ui/icons';
 import { ListDates, PeriodPicker, defaultPeriod, inPeriod, type ListOrder, type Period } from '../ui/period';
@@ -31,18 +33,20 @@ export function ExpensesPage() {
   const route = useRoute();
   const cur = TABS.find((t) => route.endsWith('/' + t.key)) ?? TABS[0];
   const [adding, setAdding] = useState(false);
+  const [quick, setQuick] = useState(false);
   if (!can('expenses.manage') && !can('treasury.view')) return <Empty icon="lock" title="Accès réservé" />;
   return (
     <>
       <PageHead title="Dépenses" subtitle="Dépenses et charges : saisie, suivi par période et par catégorie, charges fixes avec rappel"
-        actions={can('expenses.manage') && <Button icon="plus" onClick={() => setAdding(true)}>Ajouter une dépense</Button>} />
+        actions={can('expenses.manage') && <><Button variant="ghost" icon="list" onClick={() => setQuick(true)}>Saisie rapide du jour</Button><Button icon="plus" onClick={() => setAdding(true)}>Ajouter une dépense</Button></>} />
       <DueCharges />
       <div className="tabs" role="tablist">{TABS.map((t) => <button key={t.key} role="tab" aria-selected={cur.key === t.key} onClick={() => navigate('/depenses/' + t.key)}>{t.label}</button>)}</div>
       {cur.key === 'liste' && <ExpenseList />}
       {cur.key === 'patron' && <BossExpensesTab />}
       {cur.key === 'fixes' && <FixedCharges />}
       {cur.key === 'reglages' && <CatsAndTypes />}
-      {adding && <ExpenseForm onClose={() => setAdding(false)} />}
+      {adding && <ExpenseForm onClose={() => setAdding(false)} onQuick={() => { setAdding(false); setQuick(true); }} />}
+      {quick && <QuickExpenses onClose={() => setQuick(false)} />}
     </>
   );
 }
@@ -182,7 +186,7 @@ function PickOrAdd({ label, kind, value, onChange, required }: { label: string; 
   return <SelectField label={label} required={required} value={value} onChange={(v) => (v === NEW ? setAdding(true) : onChange(v))} options={[...(value ? [] : [{ value: '', label: '— Choisir —' }]), ...list.map((c) => ({ value: c.id, label: c.name })), { value: NEW, label: `+ ${kind === 'etype' ? 'Nouveau type' : 'Nouvelle catégorie'}…` }]} />;
 }
 
-export function ExpenseForm({ onClose }: { onClose: () => void }) {
+export function ExpenseForm({ onClose, onQuick }: { onClose: () => void; onQuick?: () => void }) {
   const cats = useTable<FinanceCategory>('financeCategories');
   const moves = useTable<CashMove>('cashMoves');
   const recs = useTable<Recurring>('recurring');
@@ -217,6 +221,17 @@ export function ExpenseForm({ onClose }: { onClose: () => void }) {
     const r = recs.find((x) => x.active && x.kind === 'expense' && x.categoryId === id);
     if (r && !amount) { setAmount(String(r.amount)); setAccount(r.account); }
   };
+  // Dépenses habituelles (8 plus fréquentes des 60 derniers jours) : un toucher remplit tout, le montant reste modifiable.
+  const habitsTop = useMemo(() => topHabits(8), [moves]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [labelFocus, setLabelFocus] = useState(false);
+  const suggestions = labelFocus ? labelSuggestions(label, cat) : [];
+  const usePick = (h: Habit) => {
+    pick(h.categoryId);
+    const def = typeForCat(cats.find((x) => x.id === h.categoryId));
+    setTypeOver(h.typeId && h.typeId !== def ? h.typeId : null);
+    setLabel(h.label); setAccount(h.account); setAmount(h.lastAmount ? String(h.lastAmount) : '');
+  };
+  const dup = cat ? alreadyEntered(cat, label.trim() || c?.name || '', date) : [];
   if (pay) return <PayDue d={pay} onClose={onClose} />;
   return (
     <Modal title="Nouvelle dépense" onClose={onClose}
@@ -226,6 +241,16 @@ export function ExpenseForm({ onClose }: { onClose: () => void }) {
         catch (e: any) { toast(e.message, 'error'); setBusy(false); }
       }}>Enregistrer</Button></>}>
       <div className="stack">
+        {habitsTop.length > 0 && <div className="habit-chips">
+          <div className="row-between"><span className="small"><strong>Dépenses habituelles</strong> <span className="muted">— un toucher remplit tout, le montant reste modifiable</span></span>
+            {onQuick && <button type="button" className="link-btn" onClick={onQuick}>Saisie rapide du jour</button>}</div>
+          <div className="chip-row">{habitsTop.map((h) => {
+            const done = alreadyEntered(h.categoryId, h.label, date).length > 0;
+            return <button key={h.key} type="button" className={`chip ${cat === h.categoryId && label === h.label ? 'chip-on' : ''}`} onClick={() => usePick(h)} title={`${cats.find((x) => x.id === h.categoryId)?.name ?? ''} · dernier montant ${fmtAr(h.lastAmount)}`}>
+              {h.pinned && <span aria-label="épinglée">📌</span>}{h.label}<span className="chip-amt">{h.lastAmount ? fmtAr(h.lastAmount) : ''}</span>{done && <span className="chip-done">déjà saisie</span>}
+            </button>;
+          })}</div>
+        </div>}
         <PickOrAdd label="Catégorie" kind="expense" required value={cat} onChange={pick} />
         {c && <div className="habit-line small">
           <span className="muted">{habitText(c)} · Type : </span>
@@ -239,8 +264,12 @@ export function ExpenseForm({ onClose }: { onClose: () => void }) {
           <TextField label="Montant (Ar)" required value={amount} onChange={setAmount} inputMode="numeric" hint={last && !rec ? <button type="button" className="link-btn" onClick={() => setAmount(String(-last.amount))}>Dernière fois : {fmtAr(-last.amount)} le {fmtDate(dayOf(last.at))}</button> : undefined} />
           <TextField label="Date" type="date" value={date} max={today()} onChange={setDate} />
           <SelectField label="Payé depuis" value={account} onChange={(v) => setAccount(v as AccountId)} options={accountOptions} />
-          <TextField label="Description (facultatif)" value={label} onChange={setLabel} placeholder={c ? `Par défaut : ${c.name}` : 'Ex. Taxi livraison Analakely'} />
+          <div className="field-suggest" onFocus={() => setLabelFocus(true)} onBlur={() => setTimeout(() => setLabelFocus(false), 150)}>
+            <TextField label="Description (facultatif)" value={label} onChange={setLabel} placeholder={c ? `Par défaut : ${c.name}` : 'Ex. Taxi livraison Analakely'} />
+            {suggestions.length > 0 && <ul className="suggest-list" role="listbox" aria-label="Libellés déjà utilisés">{suggestions.map((s) => <li key={s}><button type="button" role="option" aria-selected={false} onMouseDown={(e) => e.preventDefault()} onClick={() => { setLabel(s); setLabelFocus(false); }}>{s}</button></li>)}</ul>}
+          </div>
         </div>
+        {dup.length > 0 && <div className="notice notice-warn"><Icon name="alert" /><span><strong>Déjà saisie</strong> le {fmtDate(date)} : {dup.map((m) => `${fmtAr(-m.amount)} (${ACCOUNTS[m.account]}${m.userName ? `, ${m.userName}` : ''})`).join(' ; ')}. Vérifiez que ce n’est pas un doublon. Vous pouvez quand même enregistrer.</span></div>}
         <TextField label="Note (facultatif)" value={note} onChange={setNote} />
         <div className="row" style={{ alignItems: 'center' }}>
           <Button variant="ghost" icon="upload" onClick={() => file.current?.click()}>{photo ? 'Changer la photo du reçu' : 'Photo du reçu (facultatif)'}</Button>

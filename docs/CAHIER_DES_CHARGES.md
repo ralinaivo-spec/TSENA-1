@@ -397,6 +397,15 @@ Inspiré du cahier Excel « Recette et Dépense » (onglets RECAP JOURNALIER / H
 - Dans la cloche, les notifications reportées montrent leur **heure de retour** et peuvent être réaffichées.
 - Chacun ne voit que ce qui concerne ses droits. Le report est propre à chaque appareil.
 
+### 9 bis.0 Dépenses habituelles et saisie rapide du jour *(30/12/2026)*
+Pour ne pas ressaisir chaque jour les mêmes dépenses (sakafo, frais, crédit…) — ce ne sont pas des charges fixes : le libellé revient, le montant peut changer.
+- **Nouvelle dépense** : en haut, **« Dépenses habituelles »** = les 8 couples catégorie + description les plus fréquents des 60 derniers jours (majuscules et accents regroupés ; épinglées d'abord). Un toucher remplit catégorie, type, description et « Payé depuis », et propose le dernier montant (modifiable). Mention « déjà saisie » si elle existe déjà à la date choisie.
+- **Description** : pendant la saisie, propose les libellés déjà utilisés (sans tenir compte des majuscules ni des accents), ceux de la catégorie choisie d'abord.
+- **Saisie rapide du jour** (bouton dans Dépenses et dans « Nouvelle dépense ») : liste des dépenses habituelles avec case à cocher, dernier montant modifiable, date commune et total ; **rien n'est coché au départ** ; un seul « Enregistrer » crée **une dépense séparée par ligne cochée** (mêmes contrôles que la saisie normale : droit « Saisir les dépenses », semaine clôturée bloquée). « Cocher celles pas encore saisies » possible.
+- **Doublon** : la même dépense (catégorie + description) déjà présente à cette date est marquée « déjà saisie », sans bloquer.
+- **Gérer** : épingler, masquer / réafficher, ajouter une dépense habituelle (catégorie, description, compte, montant habituel). Préférences synchronisées (paramètres).
+- **Jamais d'enregistrement automatique.** Exclues : charges fixes, virements (frais de retrait), opérations liées, dépenses payées par le patron. Calculs, droits et données existantes inchangés.
+
 ### 9 bis.1 Dépenses payées par le patron (hors caisse) *(30/12/2026)*
 Dépenses → onglet **« Payées par le patron »**. Pour une dépense que le patron a payée lui-même, par exemple oubliée dans une semaine déjà versée.
 - **Saisie** réservée à l'**Administrateur / Gérant** (et super-admin) : date, catégorie, montant, description et **motif** obligatoires ; possible **même dans une semaine déjà versée** (les dépenses normales y restent bloquées) ; pas de date future. **Correction** et **suppression** avec motif. Journal : ajout, correction (ancien → nouveau) et suppression, avec qui et quand.
