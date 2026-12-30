@@ -27,6 +27,7 @@ await p.evaluate(async (today) => {
     ex('s6', 0, 25000, 'fc-sak', 'Sakafo antoandro'), // déjà saisie aujourd'hui
     ex('t1', 9, 8000, 'fc-tr', 'Frais taxi'), ex('t2', 5, 9000, 'fc-tr', 'Frais taxi'), ex('t3', 3, 10000, 'fc-tr', 'Frais taxi'),
     ex('c1', 12, 5000, 'fc-cr', 'Crédit Telma', { account: 'mvola' }), ex('c2', 7, 5000, 'fc-cr', 'Crédit Telma', { account: 'mvola' }), ex('c3', 1, 5000, 'fc-cr', 'Crédit Telma', { account: 'mvola' }),
+    ex('a1', 20, 200000, 'fc-div', 'Avance salaire Hery'), ex('a2', 5, 250000, 'fc-div', 'Avance salaire Hery'),
     ...['Savon', 'Eau', 'Ampoule', 'Scotch', 'Sachets', 'Stylo', 'Balai', 'Bougie', 'Ficelle'].map((l, i) => ex(`d${i}`, 15 + i, 1000 + i, 'fc-div', l)),
     ex('l1', 20, 300000, 'fc-loy', 'Loyer', { recurringId: 'r1', typeId: 'et-fixe' }), ex('l2', 50, 300000, 'fc-loy', 'Loyer', { recurringId: 'r1', typeId: 'et-fixe' }),
     ex('v1', 3, 500, 'fc-div', 'Frais de retrait MVola', { transferId: 'tx1' }),
@@ -73,6 +74,11 @@ await p.getByRole('button', { name: 'Saisie rapide du jour' }).click(); await p.
 const q = p.getByRole('dialog');
 ok(await q.locator('.quick-row input[type=checkbox]:checked').count() === 0 && N(await q.innerText()).includes('0 cochée · 0 Ar'), 'rien n’est coché au départ, total 0');
 ok(N(await q.locator('.quick-row', { hasText: 'Sakafo antoandro' }).innerText()).includes('déjà saisie'), 'ligne « déjà saisie »');
+const mainRows = (await q.locator('.quick-list').first().locator('.quick-row').allInnerTexts()).map(N);
+ok(mainRows.length === 3 && mainRows.every((r) => /Sakafo antoandro|Frais taxi|Crédit Telma/.test(r)), `liste : seulement les dépenses saisies au moins 3 fois (${mainRows.length} : ${mainRows.map((r) => r.split(' ')[0]).join(', ')})`);
+ok(await q.locator('.quick-row', { hasText: 'Avance salaire' }).count() === 0 && await q.getByRole('button', { name: 'Voir les autres (10)' }).getAttribute('aria-expanded') === 'false', 'avances, achats ponctuels : sous « Voir les autres (10) », replié');
+ok(await q.getByRole('button', { name: 'Cocher les épinglées' }).isDisabled() && N(await q.innerText()).includes('épinglez d’abord'), 'aucune épinglée : « Cocher les épinglées » désactivé, avec explication');
+await shot('00-liste-courte');
 await q.getByLabel('Cocher Crédit Telma').check(); await q.getByLabel('Cocher Frais taxi').check();
 await q.getByLabel('Montant Crédit Telma').fill('6000'); await p.waitForTimeout(200);
 ok(N(await q.innerText()).includes('2 cochées · 18 000 Ar'), 'total des lignes cochées : 6 000 + 12 000 (dernier montant) = 18 000');
@@ -93,8 +99,15 @@ ok(JSON.stringify(added) === JSON.stringify([['Crédit Telma', 'mvola', -6000], 
 // Épingler, masquer, ajouter.
 await p.getByRole('button', { name: 'Saisie rapide du jour' }).click(); await p.waitForTimeout(500);
 ok(N(await q.locator('.quick-row', { hasText: 'Frais taxi' }).innerText()).includes('déjà saisie'), 'après enregistrement : « déjà saisie » sur les lignes du jour');
+await q.getByRole('button', { name: /Voir les autres/ }).click(); await p.waitForTimeout(200);
 await q.getByRole('button', { name: 'Épingler Savon' }).click(); await p.waitForTimeout(300);
-ok(N(await q.locator('.quick-row').first().innerText()).includes('Savon'), 'épinglée : en tête de liste');
+ok(N(await q.locator('.quick-list').first().locator('.quick-row').first().innerText()).includes('Savon'), 'épinglée depuis « Voir les autres » : en tête de la liste principale');
+await q.getByRole('button', { name: 'Épingler Crédit Telma' }).click(); await p.waitForTimeout(300);
+await q.getByRole('button', { name: 'Cocher les épinglées' }).click(); await p.waitForTimeout(200);
+const chk = (await q.locator('.quick-row:has(input[type=checkbox]:checked)').allInnerTexts()).map(N);
+ok(chk.length === 1 && chk[0].includes('Savon') && N(await q.innerText()).includes('1 cochée · 1 000 Ar'), `« Cocher les épinglées » : seulement les épinglées pas encore saisies (Savon ; pas Crédit Telma déjà saisie, jamais les autres) (${chk.length})`);
+await shot('05-epinglees');
+await q.getByRole('button', { name: 'Tout décocher' }).click(); await p.waitForTimeout(150);
 await q.getByRole('button', { name: 'Masquer Ampoule' }).click(); await p.waitForTimeout(300);
 ok(await q.locator('.quick-row', { hasText: 'Ampoule' }).count() === 0, 'masquée : retirée de la liste');
 await q.getByRole('button', { name: 'Ajouter une dépense habituelle' }).click(); await p.waitForTimeout(200);
